@@ -126,17 +126,17 @@ const AppContent: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#EEF4FB] text-slate-900 font-sans flex antialiased">
+    <div className="min-h-screen bg-[#EEF4FB] print:bg-white text-slate-900 font-sans flex antialiased">
       {/* Persistent Left Navigation Sidebar */}
       <Sidebar />
 
       {/* Main Content Area */}
-      <div className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ${sidebarCollapsed ? 'ml-18' : 'ml-64'}`}>
+      <div className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ${sidebarCollapsed ? 'ml-18' : 'ml-64'} print:ml-0`}>
         {/* Top Header System */}
         <Header />
 
         {/* View Main Content */}
-        <main className={activePage === 'cppt' ? 'flex-1 w-full px-3 sm:px-6 py-4 space-y-6' : 'flex-1 p-4 sm:p-7 max-w-7xl w-full mx-auto space-y-6'}>
+        <main className={activePage === 'cppt' ? 'flex-1 w-full px-3 sm:px-6 py-4 space-y-6 print:p-0 print:space-y-0' : 'flex-1 p-4 sm:p-7 max-w-7xl w-full mx-auto space-y-6 print:p-0 print:max-w-none print:space-y-0'}>
           {renderView()}
         </main>
       </div>

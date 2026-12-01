@@ -103,7 +103,7 @@ export const Header: React.FC = () => {
 
   return (
     <>
-      <header className="sticky top-0 z-50 bg-[#0B5ED7] border-b border-[#0852bc] h-17 sm:h-18 flex items-center justify-between px-3 sm:px-6 shadow-md gap-2 select-none">
+      <header className="sticky top-0 z-50 bg-[#0B5ED7] border-b border-[#0852bc] h-17 sm:h-18 flex items-center justify-between px-3 sm:px-6 shadow-md gap-2 select-none print:hidden">
         {/* LEFT: Toggle Sidebar & Breadcrumbs */}
         <div className="flex items-center gap-3">
           <button

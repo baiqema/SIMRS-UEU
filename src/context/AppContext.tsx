@@ -200,11 +200,92 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const genId = (prefix: string) => prefix + Date.now().toString(36).toUpperCase() + Math.random().toString(36).substring(2, 5).toUpperCase();
 
+const LOCAL_BASELINE_RESTORE_KEY = 'simrs_baseline_pre_superadmin_review_v1';
+
+const ensureCleanLocalBaseline = () => {
+  if (typeof window === 'undefined' || getBackendMode() !== 'local') return;
+  try {
+    if (localStorage.getItem(LOCAL_BASELINE_RESTORE_KEY) === '1') return;
+
+    const keysToReset = [
+      'simrs_users',
+      'simrs_classes',
+      'simrs_active_class_id',
+      'simrs_roles',
+      'simrs_patients',
+      'simrs_registrations',
+      'simrs_generalConsents',
+      'simrs_medicalRecords',
+      'simrs_cppt',
+      'simrs_informedConsents',
+      'simrs_coding',
+      'simrs_claims',
+      'simrs_billing',
+      'simrs_pharmacy',
+      'simrs_lab',
+      'simrs_radiology',
+      'simrs_beds',
+      'simrs_auditTrail',
+      'simrs_audit_trail',
+      'simrs_dokumenBerkas',
+      'simrs_asuhanKeperawatan',
+      'simrs_resume_medis',
+      'simrs_resumeMedisList',
+      'simrs_master_ruangan',
+      'simrs_master_bed',
+      'simrs_master_dokter',
+      'simrs_master_poli',
+      'simrs_doctor_poli_mappings',
+    ];
+    keysToReset.forEach(k => localStorage.removeItem(k));
+
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key && (key.startsWith('sb-') || key.startsWith('simrs_supabase'))) {
+        localStorage.removeItem(key);
+      }
+    }
+
+    const rawUser = localStorage.getItem('simrs_current_user');
+    if (rawUser) {
+      try {
+        const parsedUser = JSON.parse(rawUser);
+        const cleanUser = INITIAL_USERS.find(
+          u => u.id === parsedUser?.id || u.username === parsedUser?.username
+        );
+        if (cleanUser) {
+          localStorage.setItem(
+            'simrs_current_user',
+            JSON.stringify({
+              ...cleanUser,
+              roleId: parsedUser.roleId || cleanUser.roleId,
+            })
+          );
+        } else {
+          localStorage.removeItem('simrs_current_user');
+        }
+      } catch {
+        localStorage.removeItem('simrs_current_user');
+      }
+    }
+
+    localStorage.setItem(LOCAL_BASELINE_RESTORE_KEY, '1');
+  } catch {
+    // Ignore storage access errors
+  }
+};
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(() => {
     if (getBackendMode() === 'server') return null;
+    ensureCleanLocalBaseline();
     const saved = localStorage.getItem('simrs_current_user');
-    return saved ? JSON.parse(saved) : null;
+    if (!saved) return null;
+    try {
+      return JSON.parse(saved);
+    } catch {
+      return null;
+    }
   });
 
   const [users, setUsers] = useSlice<User>('staff', () => {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Patient, Registration, User as UserType } from '../../types';
 import {
   LembarIdentitasSection,
@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { SequentialHospitalLogos } from '../Logos';
+import { PrintFormModal } from './PrintFormModal';
+import { tryNativePrint } from '../../utils/formPrintHelper';
 
 interface FormRawatJalanProps {
   patient: Patient;
@@ -176,11 +178,21 @@ export const FormRawatJalan: React.FC<FormRawatJalanProps> = ({
     if (onSaveSuccess) onSaveSuccess();
   };
 
+  const formRootRef = useRef<HTMLDivElement>(null);
+  const [printModalOpen, setPrintModalOpen] = useState(false);
+
+  const handleSmartPrint = async () => {
+    const ok = await tryNativePrint(false);
+    if (!ok) {
+      setPrintModalOpen(true);
+    }
+  };
+
   return (
-    <div className={`space-y-6 max-w-5xl mx-auto pb-12 font-sans text-slate-800 ${isReadOnly ? 'select-text' : ''}`}>
+    <div ref={formRootRef} className={`printable-form space-y-6 max-w-5xl mx-auto pb-12 font-sans text-slate-800 print:pb-0 print:max-w-none print:space-y-4 ${isReadOnly ? 'select-text' : ''}`}>
       {/* BANNER MODE LIHAT KHUSUS CODER */}
       {isReadOnly && (
-        <div className="p-4 bg-amber-50 border-2 border-amber-300 rounded-2xl flex items-center justify-between text-xs text-amber-900 shadow-xs">
+        <div className="p-4 bg-amber-50 border-2 border-amber-300 rounded-2xl flex items-center justify-between text-xs text-amber-900 shadow-xs print:hidden">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold text-base shrink-0 shadow-xs">
               🔒
@@ -201,15 +213,26 @@ export const FormRawatJalan: React.FC<FormRawatJalanProps> = ({
       )}
 
       {/* HEADER KOP RESMI FORMULIR MEDIS RAWAT JALAN */}
-      <div className="bg-white border-2 border-slate-300 rounded-3xl p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white border-2 border-slate-300 rounded-3xl p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:shadow-none print:border print:border-slate-400">
         <SequentialHospitalLogos size="md" showSubtitle={true} />
-        <div className="text-right shrink-0">
-          <div className="inline-block px-3 py-1 bg-blue-600 text-white font-mono font-black text-xs rounded-xl uppercase tracking-wider">
-            FORMULIR ASESMEN AWAL RAWAT JALAN
+        <div className="flex flex-col items-end gap-2 shrink-0">
+          <div className="text-right">
+            <div className="inline-block px-3 py-1 bg-blue-600 text-white font-mono font-black text-xs rounded-xl uppercase tracking-wider">
+              FORMULIR ASESMEN AWAL RAWAT JALAN
+            </div>
+            <div className="text-xs font-bold text-slate-600 mt-1">
+              Standar Akreditasi & KMK 1423 Kemenkes RI
+            </div>
           </div>
-          <div className="text-xs font-bold text-slate-600 mt-1">
-            Standar Akreditasi & KMK 1423 Kemenkes RI
-          </div>
+          <button
+            type="button"
+            onClick={handleSmartPrint}
+            className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs print:hidden"
+            title="Cetak Formulir Asesmen Awal Rawat Jalan"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>Cetak Formulir</span>
+          </button>
         </div>
       </div>
 
@@ -231,19 +254,29 @@ export const FormRawatJalan: React.FC<FormRawatJalanProps> = ({
       />
 
       {/* BAGIAN IV — ASESMEN AWAL RAWAT JALAN */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-6 shadow-xs">
-        <div className="border-b border-slate-200 pb-3 flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-sm">
-            IV
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-6 shadow-xs print:border-slate-300 print:shadow-none">
+        <div className="border-b border-slate-200 pb-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-sm">
+              IV
+            </div>
+            <div>
+              <h4 className="text-sm font-black text-slate-900 uppercase tracking-wide">
+                BAGIAN IV — ASESMEN AWAL RAWAT JALAN
+              </h4>
+              <p className="text-[11px] text-slate-500 font-medium">
+                Anamnesis, Pemeriksaan Fisik 28 Regio Tubuh, Psikososial Spiritual & Spesialistik
+              </p>
+            </div>
           </div>
-          <div>
-            <h4 className="text-sm font-black text-slate-900 uppercase tracking-wide">
-              BAGIAN IV — ASESMEN AWAL RAWAT JALAN
-            </h4>
-            <p className="text-[11px] text-slate-500 font-medium">
-              Anamnesis, Pemeriksaan Fisik 28 Regio Tubuh, Psikososial Spiritual & Spesialistik
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={handleSmartPrint}
+            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer print:hidden"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>Cetak</span>
+          </button>
         </div>
 
         {/* 1. ANAMNESIS */}
@@ -433,7 +466,7 @@ export const FormRawatJalan: React.FC<FormRawatJalanProps> = ({
                 <Info className="w-4 h-4 text-blue-600" />
                 <span>a. Gambar Anatomi Tubuh (Klik area gambar untuk menandai kelainan)</span>
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 print:hidden">
                 <select
                   value={selectedBodyPartForMark}
                   onChange={e => setSelectedBodyPartForMark(e.target.value)}
@@ -530,7 +563,7 @@ export const FormRawatJalan: React.FC<FormRawatJalanProps> = ({
                 </div>
 
                 {/* Quick Presets for Anatomy Regio */}
-                <div className="pt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                <div className="pt-1 flex flex-wrap items-center gap-1.5 text-[10px] print:hidden">
                   <span className="font-bold text-slate-600">Preset Cepat:</span>
                   <button
                     type="button"
@@ -599,7 +632,7 @@ export const FormRawatJalan: React.FC<FormRawatJalanProps> = ({
                           <button
                             type="button"
                             onClick={() => setBodyMarks(bodyMarks.filter((_, i) => i !== idx))}
-                            className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
+                            className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer print:hidden"
                             title="Hapus Penanda"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -777,7 +810,7 @@ export const FormRawatJalan: React.FC<FormRawatJalanProps> = ({
                     <th className="p-2">Nama Obat</th>
                     <th className="p-2">Dosis</th>
                     <th className="p-2">Waktu Penggunaan</th>
-                    <th className="p-2 text-right">Aksi</th>
+                    <th className="p-2 text-right print:hidden">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
@@ -786,7 +819,7 @@ export const FormRawatJalan: React.FC<FormRawatJalanProps> = ({
                       <td className="p-2 font-bold text-slate-800">{ob.nama}</td>
                       <td className="p-2 font-medium text-slate-700">{ob.dosis}</td>
                       <td className="p-2 text-slate-600">{ob.waktu}</td>
-                      <td className="p-2 text-right">
+                      <td className="p-2 text-right print:hidden">
                         <button
                           type="button"
                           onClick={() => handleRemoveObat(idx)}
@@ -798,7 +831,7 @@ export const FormRawatJalan: React.FC<FormRawatJalanProps> = ({
                     </tr>
                   ))}
                   {/* Add Row */}
-                  <tr className="bg-slate-50">
+                  <tr className="bg-slate-50 print:hidden">
                     <td className="p-1.5">
                       <input
                         type="text"
@@ -942,7 +975,7 @@ export const FormRawatJalan: React.FC<FormRawatJalanProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={handleSmartPrint}
               className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4" />
@@ -975,6 +1008,16 @@ export const FormRawatJalan: React.FC<FormRawatJalanProps> = ({
           </div>
         </div>
       </div>
+
+      <PrintFormModal
+        isOpen={printModalOpen}
+        onClose={() => setPrintModalOpen(false)}
+        sourceElement={formRootRef.current}
+        documentTitle={`Formulir Asesmen Awal Rawat Jalan — ${patient.name} (${patient.noRM})`}
+        fileBaseName={`Asesmen_RawatJalan_${patient.noRM}_${patient.name}`}
+        supportsOfficialOnly={false}
+        initialOfficialOnly={false}
+      />
     </div>
   );
 };

@@ -40,13 +40,33 @@ input, select, textarea, button, table, td, th {
 }
 
 @media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
   /* Hide non-printable UI elements */
   aside,
   nav,
-  header.print\:hidden,
+  header,
   .print\:hidden,
-  button,
   .no-print {
+    display: none !important;
+  }
+
+  /* Keep legacy behavior of hiding generic buttons outside printable forms */
+  button:not(.printable-form button):not(.print-keep) {
+    display: none !important;
+  }
+
+  .printable-form .print\:hidden,
+  .printable-form .print\:hidden button,
+  .printable-form button.print\:hidden {
+    display: none !important;
+  }
+
+  /* When printing strictly the official multi-page PDF layout, hide surrounding Kop / Bagian I-III / Longitudinal */
+  body.print-official-only .non-official-print-section {
     display: none !important;
   }
 
@@ -82,6 +102,7 @@ input, select, textarea, button, table, td, th {
   .overflow-hidden,
   .overflow-y-auto,
   .overflow-x-auto,
+  .custom-scrollbar-visible,
   .max-h-\[90vh\],
   .max-h-\[85vh\] {
     overflow: visible !important;
@@ -89,17 +110,52 @@ input, select, textarea, button, table, td, th {
     height: auto !important;
   }
 
+  .shadow-2xs,
+  .shadow-xs,
+  .shadow-sm,
+  .shadow-md,
+  .shadow-lg,
+  .shadow-xl,
+  .shadow-2xl {
+    box-shadow: none !important;
+  }
+
   /* Remove modal borders and shadows */
   .border-b.border-slate-100 {
     display: none !important;
   }
 
-  /* Form controls in print: display text cleanly */
+  /* Form controls in print: display text cleanly without clipping */
+  textarea {
+    field-sizing: content;
+    height: auto !important;
+    min-height: 1.8em !important;
+    overflow: visible !important;
+    resize: none !important;
+  }
+
   input, textarea, select {
-    border-color: #cbd5e1 !important;
+    border-color: #64748b !important;
     background: transparent !important;
-    color: #0f172a !important;
+    color: #000000 !important;
     box-shadow: none !important;
+  }
+
+  .printable-form table td input,
+  .printable-form table td textarea,
+  .printable-form table td select {
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 1px 2px !important;
+  }
+
+  tr, img, svg {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  thead {
+    display: table-header-group;
   }
 
   @page {

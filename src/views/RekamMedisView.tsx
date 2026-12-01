@@ -654,7 +654,7 @@ export const RekamMedisView: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 p-3 sm:p-6 space-y-5">
+    <div className="min-h-screen bg-slate-50 print:bg-white text-slate-800 p-3 sm:p-6 print:p-0 space-y-5 print:space-y-0">
       {viewMode === 'kunjungan' ? (
         <DaftarKunjunganPemeriksaan
           onSelectPatient={(patientId, regId, targetTab) => {
@@ -667,7 +667,7 @@ export const RekamMedisView: React.FC = () => {
       ) : (
         <>
           {/* HEADER NAVIGASI PENGHUBUNG: KEMBALI KE DAFTAR KUNJUNGAN & STATUS PEMERIKSAAN */}
-          <div className="bg-white border-2 border-blue-200 rounded-2xl p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="bg-white border-2 border-blue-200 rounded-2xl p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4 print:hidden">
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -741,7 +741,7 @@ export const RekamMedisView: React.FC = () => {
           )}
 
           {/* Top Patient Bar & Quick Selector */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs print:hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           {/* Patient Search & Dropdown */}
           <div className="flex items-center gap-3 flex-1">
@@ -818,7 +818,7 @@ export const RekamMedisView: React.FC = () => {
       </div>
 
       {/* PROMINENT STATUS BANNER: KELENGKAPAN REKAM MEDIS & STATUS KODING */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 print:hidden">
         {/* Card 1: Status Formulir RME */}
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col justify-between space-y-3">
           <div className="flex items-center justify-between">
@@ -950,11 +950,11 @@ export const RekamMedisView: React.FC = () => {
       </div>
 
       {/* Main Single-Page Navigation Tabs */}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden print:border-none print:shadow-none print:rounded-none">
         {/* Menu Tabs Row */}
         <div
           ref={tabBarRef}
-          className="flex items-center overflow-x-auto scrollbar-none bg-slate-50/70 p-1.5 gap-1 scroll-smooth"
+          className="flex items-center overflow-x-auto scrollbar-none bg-slate-50/70 p-1.5 gap-1 scroll-smooth print:hidden"
         >
           {[
             { id: 'identitas', label: 'Ringkasan RME', icon: FileText },
@@ -991,7 +991,7 @@ export const RekamMedisView: React.FC = () => {
         </div>
 
         {/* MENU GESER PEMERIKSAAN RAWAT JALAN (HORIZONTAL SLIDER TRACK WITH ARROWS) */}
-        <div className="bg-slate-100/95 border-y border-slate-200 px-3 py-1.5 flex items-center gap-2 select-none shadow-2xs">
+        <div className="bg-slate-100/95 border-y border-slate-200 px-3 py-1.5 flex items-center gap-2 select-none shadow-2xs print:hidden">
           {/* Tombol Geser Kiri (◄) */}
           <button
             type="button"
@@ -1059,7 +1059,7 @@ export const RekamMedisView: React.FC = () => {
         </div>
 
         {/* Tab Contents */}
-        <div className="p-4 sm:p-6">
+        <div className="p-4 sm:p-6 print:p-0">
           {/* TAB 1: IDENTITAS & RINGKASAN */}
           {activeTab === 'identitas' && (
             <div className="space-y-6">

@@ -328,7 +328,7 @@ export const GeneralConsentSection: React.FC<{
           <button
             type="button"
             onClick={() => setIsPrintModalOpen(true)}
-            className="px-3 py-1.5 bg-purple-50 hover:bg-purple-600 text-purple-700 hover:text-white border border-purple-200 hover:border-purple-600 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+            className="px-3 py-1.5 bg-purple-50 hover:bg-purple-600 text-purple-700 hover:text-white border border-purple-200 hover:border-purple-600 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs print:hidden"
             title="Cetak Formulir General Consent (PDF / Print)"
           >
             <Printer className="w-3.5 h-3.5" />
