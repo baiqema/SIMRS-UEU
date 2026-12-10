@@ -18,6 +18,7 @@ export const SLICES = {
   masterDokter: { table: 'master_dokter', localKey: 'simrs_master_dokter' },
   masterPoli: { table: 'master_poli', localKey: 'simrs_master_poli' },
   doctorPoliMappings: { table: 'doctor_poli_mappings', localKey: 'simrs_doctor_poli_mappings' },
+  pelepasanInformasi: { table: 'pelepasan_informasi', localKey: 'simrs_pelepasan_informasi' },
 } as const satisfies Record<string, { table: string; localKey: string }>;
 
 export type SliceName = keyof typeof SLICES;

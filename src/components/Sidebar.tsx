@@ -4,7 +4,7 @@ import {
   LayoutDashboard, ClipboardList, FileSignature, FileText,
   FilePenLine, Handshake, Barcode, ShieldAlert, Receipt,
   Banknote, Pill, FlaskConical, Radio, Users,
-  ShieldCheck, History, BarChart3, BookOpen, Bed, Stethoscope, Contact, Database
+  ShieldCheck, History, BarChart3, BookOpen, Bed, Stethoscope, Contact, Database, FolderOutput, FilePlus2
 } from 'lucide-react';
 import esaUnggulEmblem from '../assets/logo-esa-unggul-emblem.png';
 import { RmikLogo } from './Logos';
@@ -41,6 +41,13 @@ export const Sidebar: React.FC = () => {
         { id: 'rekammedis', label: 'Pemeriksaan Pasien (RME)', icon: Stethoscope },
         { id: 'informedconsent', label: 'Informed Consent', icon: Handshake },
         { id: 'resumemedis', label: 'Resume Medis', icon: FileText }
+      ]
+    },
+    {
+      group: 'PELEPASAN INFORMASI',
+      items: [
+        { id: 'pelepasaninformasi', label: 'Buku Register Pelepasan', icon: FolderOutput },
+        { id: 'pelepasaninformasi_pengajuan', label: 'Pengajuan Pelepasan', icon: FilePlus2 }
       ]
     },
     {
@@ -91,6 +98,10 @@ export const Sidebar: React.FC = () => {
       navigate('bedmanagement');
     } else if (itemId === 'pendaftaran') {
       navigate('pendaftaran', { viewMode: 'form' });
+    } else if (itemId === 'pelepasaninformasi') {
+      navigate('pelepasaninformasi', { tab: 'register' });
+    } else if (itemId === 'pelepasaninformasi_pengajuan') {
+      navigate('pelepasaninformasi', { tab: 'pengajuan' });
     } else {
       navigate(itemId);
     }
@@ -188,6 +199,10 @@ export const Sidebar: React.FC = () => {
                   params?.viewMode !== 'bedmanagement' && 
                   params?.viewMode !== 'indeks' && 
                   params?.viewMode !== 'laporan';
+                const isPelepasanPengajuanActive = item.id === 'pelepasaninformasi_pengajuan' &&
+                  activePage === 'pelepasaninformasi' && params?.tab === 'pengajuan';
+                const isPelepasanRegisterActive = item.id === 'pelepasaninformasi' &&
+                  activePage === 'pelepasaninformasi' && params?.tab !== 'pengajuan';
                 const isActive = item.id === 'kunjungan' 
                   ? isKunjunganActive 
                   : item.id === 'indekspasien'
@@ -196,8 +211,18 @@ export const Sidebar: React.FC = () => {
                   ? isBedManagementActive 
                   : item.id === 'pendaftaran' 
                   ? isPendaftaranActive 
+                  : item.id === 'pelepasaninformasi_pengajuan'
+                  ? isPelepasanPengajuanActive
+                  : item.id === 'pelepasaninformasi'
+                  ? isPelepasanRegisterActive
                   : activePage === item.id;
-                const isEditable = canEditPage(item.id === 'kunjungan' || item.id === 'indekspasien' ? 'pendaftaran' : item.id);
+                const permPageId =
+                  item.id === 'kunjungan' || item.id === 'indekspasien'
+                    ? 'pendaftaran'
+                    : item.id === 'pelepasaninformasi_pengajuan'
+                    ? 'pelepasaninformasi'
+                    : item.id;
+                const isEditable = canEditPage(permPageId);
 
                 return (
                   <button

@@ -213,6 +213,16 @@ export const SimrsPortalView: React.FC<{
       targetPage: 'resumemedis',
       desc: 'Ringkasan pulang pasien, resume klinis, kondisi keluar & instruksi kontrol'
     },
+    {
+      id: 'pem9',
+      tabCategory: 'PEMERIKSAAN',
+      title: 'Pelepasan Informasi & Register',
+      badgeBg: 'bg-blue-50 border-blue-200 text-blue-800',
+      iconBg: 'bg-gradient-to-br from-blue-600 to-indigo-700 text-white',
+      icon: FileSpreadsheet,
+      targetPage: 'pelepasaninformasi',
+      desc: 'Buku register pelepasan informasi, pengajuan, ceklis syarat, link unggah & Informed Consent'
+    },
 
     // PELAPORAN
     {

@@ -8,6 +8,7 @@ import {
 import {
   INITIAL_MASTER_RUANGAN, INITIAL_MASTER_BEDS, INITIAL_MASTER_DOKTER, INITIAL_MASTER_POLI, INITIAL_DOCTOR_POLI_MAPPINGS,
 } from '../src/data/masterDataInit';
+import { INITIAL_PELEPASAN_INFORMASI } from '../src/data/pelepasanInformasiData';
 import { sanitizeMedicalRecords, sanitizePatientList } from '../src/data/seedNormalizers';
 
 export const TEMPLATE_CLASS_ID = '00000000-0000-0000-0000-000000000001';
@@ -53,6 +54,7 @@ export function buildSeedSql(): string {
     ['dokumen_berkas', INITIAL_DOKUMEN_BERKAS],
     ['resume_medis', INITIAL_RESUME_MEDIS],
     ['asuhan_keperawatan', []],
+    ['pelepasan_informasi', INITIAL_PELEPASAN_INFORMASI],
     ['master_ruangan', INITIAL_MASTER_RUANGAN],
     ['master_bed', INITIAL_MASTER_BEDS],
     ['master_dokter', INITIAL_MASTER_DOKTER],

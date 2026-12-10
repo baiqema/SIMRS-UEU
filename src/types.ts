@@ -606,4 +606,102 @@ export interface DoctorPoliMapping {
   updatedAt?: string;
 }
 
+// ==========================================
+// PELEPASAN INFORMASI MEDIS (BUKU REGISTER, PENGAJUAN & TRACKING)
+// ==========================================
 
+export type TujuanPelepasanInformasi =
+  | 'Asuransi'
+  | 'SKM'
+  | 'Visum et Repertum'
+  | 'Rujukan / Second Opinion'
+  | 'Lainnya';
+
+export type AlurPelepasanType =
+  | 'Dengan Dokter (DPJP)'
+  | 'Pre-Typing / Salinan (Tanpa Dokter)';
+
+export type StatusPengajuanPelepasan =
+  | 'Menunggu Verifikasi'
+  | 'Diterima'
+  | 'Ditolak';
+
+export type TahapTrackingPelepasan =
+  | 'Pengajuan Masuk'
+  | 'Verifikasi Persyaratan'
+  | 'Proses di Dokter'
+  | 'Proses Pre-Typing RM'
+  | 'Finalisasi & Legalitas'
+  | 'Siap Diambil'
+  | 'Sudah Diserahkan'
+  | 'Ditolak';
+
+export type StatusValidasiBerkas = 'Belum Diperiksa' | 'Diterima' | 'Dikembalikan';
+
+export interface PelepasanPersyaratanItem {
+  id: string;
+  label: string;
+  wajib: boolean;
+  checked: boolean;
+  checkedBy?: string;
+  checkedAt?: string;
+  fileName?: string;
+  fileSize?: string;
+  fileMimeType?: string;
+  fileDataUrl?: string;
+  uploadedBy?: 'Petugas' | 'Pasien (Link Unggah)';
+  uploadedAt?: string;
+  validationStatus?: StatusValidasiBerkas;
+  validationNote?: string;
+  validatedBy?: string;
+  validatedAt?: string;
+}
+
+export interface PelepasanTrackingLog {
+  id: string;
+  stage: TahapTrackingPelepasan;
+  timestamp: string;
+  actor: string;
+  notes?: string;
+}
+
+export interface PelepasanInformasiRecord {
+  id: string;
+  noRegister: string;
+  tanggalPengajuan: string; // YYYY-MM-DD
+  jamPengajuan: string; // HH:mm
+  patientId?: string;
+  patientNoRM: string;
+  patientName: string;
+  pemohonName: string;
+  pemohonDob: string;
+  pemohonPhone: string;
+  pemohonAddress: string;
+  hubunganDenganPasien: string;
+  tujuan: TujuanPelepasanInformasi;
+  tujuanLainnya?: string;
+  dokumenDiminta: string[];
+  alurProses: AlurPelepasanType;
+  persyaratan: PelepasanPersyaratanItem[];
+  uploadToken: string;
+  gformUrl?: string;
+  gformSubmissionLink?: string;
+  statusPengajuan: StatusPengajuanPelepasan;
+  alasanPenolakan?: string;
+  currentStage: TahapTrackingPelepasan;
+  trackingLogs: PelepasanTrackingLog[];
+  durasiTargetMenit: number;
+  verifiedAt?: string;
+  sentToDoctorAt?: string;
+  doctorCompletedAt?: string;
+  doctorName?: string;
+  preTypingAt?: string;
+  readyAt?: string;
+  handedOverAt?: string;
+  pemohonSignatureImage?: string;
+  petugasName?: string;
+  petugasSignatureImage?: string;
+  catatanTambahan?: string;
+  createdAt: string;
+  updatedAt: string;
+}

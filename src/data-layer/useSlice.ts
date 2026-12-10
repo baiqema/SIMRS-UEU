@@ -59,7 +59,13 @@ export function useSlice<T extends { id: string }>(
   const ref = useRef(state);
 
   useEffect(() => {
-    if (mode === 'local') localStorage.setItem(SLICES[name].localKey, JSON.stringify(state));
+    if (mode === 'local') {
+      try {
+        localStorage.setItem(SLICES[name].localKey, JSON.stringify(state));
+      } catch {
+        // Ignore storage quota overflow; active session state remains intact
+      }
+    }
   }, [mode, name, state]);
 
   useEffect(() => sliceRegistry.register(name, {

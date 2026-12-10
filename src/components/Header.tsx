@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 
 export const Header: React.FC = () => {
-  const { user, logout, toggleSidebar, activePage, getRole, navigate } = useApp();
+  const { user, logout, toggleSidebar, activePage, getRole, navigate, params } = useApp();
   const [searchTerm, setSearchTerm] = useState('');
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [oldPassword, setOldPassword] = useState('');
@@ -29,6 +29,9 @@ export const Header: React.FC = () => {
       cppt: 'Rekam Medis / CPPT',
       informedconsent: 'Rekam Medis / Informed Consent',
       resumemedis: 'Rekam Medis / Resume Medis',
+      pelepasaninformasi: params?.tab === 'pengajuan'
+        ? 'Pelepasan Informasi / Submenu Pengajuan'
+        : 'Pelepasan Informasi / Buku Register & Tracking',
       coding: 'Coding & Klaim / Coding ICD-10 & ICD-9-CM',
       klaim: 'Coding & Klaim / Klaim BPJS',
       billing: 'Keuangan / Billing',
@@ -66,7 +69,8 @@ export const Header: React.FC = () => {
       { key: 'laboratorium', keywords: ['lab', 'laboratorium', 'loinc'] },
       { key: 'radiologi', keywords: ['radiologi', 'x-ray', 'ekg', 'usg'] },
       { key: 'audit', keywords: ['audit', 'trail', 'log'] },
-      { key: 'pelaporan', keywords: ['laporan', 'indikator', 'bor', 'los', 'rl', 'sirs'] },
+      { key: 'pelaporan', keywords: ['laporan', 'indikator', 'bor', 'los', 'rl', 'sirs', 'barber', 'johnson'] },
+      { key: 'pelepasaninformasi', keywords: ['pelepasan', 'informasi', 'asuransi', 'skm', 'visum', 'pre-typing', 'register pelepasan'] },
       { key: 'metadata', keywords: ['metadata', 'kmk', 'standar', 'kamus', '1423', 'variabel'] }
     ];
 

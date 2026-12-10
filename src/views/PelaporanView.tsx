@@ -517,47 +517,36 @@ export const PelaporanView: React.FC = () => {
   // SIRS 6.3 RL 3 DATASETS (Disesuaikan 100% Persis Format Resmi Kemenkes RI)
   // =========================================================================
 
-  // RL 3.1 Indikator Pelayanan (Non Intensif, ICU, NICU, PICU, Intensif lainnya, 77 Rata-rata)
-  const sirsRl31Data: SirsRl31Row[] = useMemo(() => {
-    const borVal = parseFloat(bor) || 72.0;
-    const avgBor = Number(((borVal + 68.5 + 62.0 + 60.0 + 58.0) / 5).toFixed(1));
-    return [
-      { no: '1', jenisPelayanan: 'Non Intensif', bor: borVal, alos: 3.8, bto: 4.8, toi: 1.5, ndr: 1.2, gdr: 2.4 },
-      { no: '2', jenisPelayanan: 'ICU', bor: 68.5, alos: 4.2, bto: 3.9, toi: 1.8, ndr: 4.5, gdr: 8.2 },
-      { no: '3', jenisPelayanan: 'NICU', bor: 62.0, alos: 5.1, bto: 3.2, toi: 2.1, ndr: 2.8, gdr: 5.1 },
-      { no: '4', jenisPelayanan: 'PICU', bor: 60.0, alos: 4.0, bto: 3.5, toi: 2.2, ndr: 2.0, gdr: 4.0 },
-      { no: '5', jenisPelayanan: 'Intensif lainnya', bor: 58.0, alos: 3.5, bto: 3.0, toi: 2.5, ndr: 1.8, gdr: 3.5 },
-      { no: '77', jenisPelayanan: 'Rata-rata', bor: avgBor, alos: 3.9, bto: 4.5, toi: 1.7, ndr: 1.6, gdr: 3.1, isTotal: true }
-    ];
-  }, [bor]);
-
-  // RL 3.2 Rekapitulasi Kegiatan Pelayanan Rawat Inap (36 Layanan + 99 TOTAL)
+  // RL 3.2 Rekapitulasi Kegiatan Pelayanan Rawat Inap (36 Layanan + 99 TOTAL - Periode Bulanan t = 30 hari)
   const sirsRl32Data: SirsRl32Row[] = useMemo(() => {
     const ranapRegs = filteredRegistrations.filter(r => r.type === 'Rawat Inap');
     
-    // Baseline sample monthly distribution across the 36 services
+    // Baseline sample monthly (30 hari) distribution across active hospital services
     const baseDistribution: Record<string, { masuk: number; hidup: number; awal: number; lama: number; akhir: number; hp: number; tt: number; vvip: number; vip: number; k1: number; k2: number; k3: number; kKhusus: number; ml48: number; mg48: number; fl48: number; fg48: number }> = {
-      '1': { masuk: 6, hidup: 5, awal: 2, lama: 18, akhir: 3, hp: 20, tt: 4, vvip: 0, vip: 2, k1: 6, k2: 8, k3: 4, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
-      '2': { masuk: 28, hidup: 24, awal: 8, lama: 98, akhir: 11, hp: 104, tt: 14, vvip: 2, vip: 12, k1: 34, k2: 36, k3: 20, kKhusus: 0, ml48: 0, mg48: 1, fl48: 0, fg48: 0 },
-      '3': { masuk: 14, hidup: 13, awal: 4, lama: 44, akhir: 5, hp: 48, tt: 8, vvip: 0, vip: 6, k1: 14, k2: 18, k3: 10, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
-      '5': { masuk: 12, hidup: 12, awal: 3, lama: 36, akhir: 3, hp: 38, tt: 6, vvip: 2, vip: 8, k1: 12, k2: 10, k3: 6, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
-      '6': { masuk: 6, hidup: 6, awal: 2, lama: 18, akhir: 2, hp: 20, tt: 4, vvip: 0, vip: 4, k1: 8, k2: 6, k3: 2, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
-      '7': { masuk: 18, hidup: 17, awal: 5, lama: 64, akhir: 6, hp: 68, tt: 10, vvip: 2, vip: 10, k1: 22, k2: 24, k3: 10, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
-      '8': { masuk: 8, hidup: 8, awal: 2, lama: 32, akhir: 2, hp: 34, tt: 4, vvip: 0, vip: 4, k1: 12, k2: 12, k3: 6, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
-      '11': { masuk: 10, hidup: 9, awal: 3, lama: 40, akhir: 4, hp: 42, tt: 6, vvip: 0, vip: 6, k1: 14, k2: 16, k3: 6, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
-      '15': { masuk: 4, hidup: 4, awal: 1, lama: 10, akhir: 1, hp: 12, tt: 2, vvip: 0, vip: 2, k1: 4, k2: 4, k3: 2, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
-      '16': { masuk: 5, hidup: 5, awal: 1, lama: 12, akhir: 1, hp: 14, tt: 2, vvip: 0, vip: 2, k1: 6, k2: 4, k3: 2, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
-      '17': { masuk: 3, hidup: 3, awal: 1, lama: 8, akhir: 1, hp: 9, tt: 2, vvip: 0, vip: 2, k1: 3, k2: 3, k3: 1, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
-      '18': { masuk: 11, hidup: 10, awal: 3, lama: 38, akhir: 4, hp: 42, tt: 6, vvip: 2, vip: 8, k1: 14, k2: 12, k3: 6, kKhusus: 0, ml48: 0, mg48: 1, fl48: 0, fg48: 0 },
-      '19': { masuk: 9, hidup: 8, awal: 3, lama: 36, akhir: 4, hp: 38, tt: 6, vvip: 0, vip: 6, k1: 12, k2: 14, k3: 6, kKhusus: 0, ml48: 0, mg48: 1, fl48: 0, fg48: 0 },
-      '27': { masuk: 6, hidup: 4, awal: 2, lama: 24, akhir: 2, hp: 26, tt: 4, vvip: 0, vip: 0, k1: 0, k2: 0, k3: 0, kKhusus: 26, ml48: 1, mg48: 1, fl48: 0, fg48: 0 },
-      '31': { masuk: 4, hidup: 4, awal: 1, lama: 18, akhir: 1, hp: 20, tt: 3, vvip: 0, vip: 0, k1: 0, k2: 0, k3: 0, kKhusus: 20, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
-      '36': { masuk: 5, hidup: 5, awal: 2, lama: 15, akhir: 2, hp: 16, tt: 4, vvip: 0, vip: 2, k1: 4, k2: 6, k3: 4, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 }
+      '1':  { masuk: 22, hidup: 21, awal: 3, lama: 90, akhir: 4, hp: 90, tt: 4, vvip: 0, vip: 10, k1: 28, k2: 32, k3: 20, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
+      '2':  { masuk: 76, hidup: 72, awal: 10, lama: 318, akhir: 12, hp: 318, tt: 14, vvip: 12, vip: 44, k1: 96, k2: 104, k3: 62, kKhusus: 0, ml48: 1, mg48: 1, fl48: 0, fg48: 0 },
+      '3':  { masuk: 44, hidup: 43, awal: 6, lama: 174, akhir: 7, hp: 174, tt: 8, vvip: 0, vip: 24, k1: 54, k2: 60, k3: 36, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
+      '5':  { masuk: 38, hidup: 38, awal: 4, lama: 130, akhir: 4, hp: 130, tt: 6, vvip: 10, vip: 26, k1: 42, k2: 34, k3: 18, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
+      '6':  { masuk: 22, hidup: 21, awal: 3, lama: 84, akhir: 4, hp: 84, tt: 4, vvip: 0, vip: 16, k1: 30, k2: 26, k3: 12, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
+      '7':  { masuk: 52, hidup: 50, awal: 8, lama: 222, akhir: 10, hp: 222, tt: 10, vvip: 8, vip: 34, k1: 72, k2: 74, k3: 34, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
+      '8':  { masuk: 21, hidup: 20, awal: 3, lama: 90, akhir: 4, hp: 90, tt: 4, vvip: 0, vip: 14, k1: 30, k2: 30, k3: 16, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
+      '11': { masuk: 31, hidup: 30, awal: 4, lama: 134, akhir: 5, hp: 134, tt: 6, vvip: 0, vip: 22, k1: 44, k2: 46, k3: 22, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
+      '15': { masuk: 14, hidup: 14, awal: 1, lama: 40, akhir: 1, hp: 40, tt: 2, vvip: 0, vip: 8, k1: 14, k2: 12, k3: 6, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
+      '16': { masuk: 15, hidup: 15, awal: 1, lama: 42, akhir: 1, hp: 42, tt: 2, vvip: 0, vip: 8, k1: 16, k2: 12, k3: 6, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
+      '17': { masuk: 11, hidup: 11, awal: 1, lama: 36, akhir: 1, hp: 36, tt: 2, vvip: 0, vip: 8, k1: 12, k2: 10, k3: 6, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
+      '18': { masuk: 33, hidup: 31, awal: 4, lama: 140, akhir: 5, hp: 140, tt: 6, vvip: 8, vip: 28, k1: 44, k2: 40, k3: 20, kKhusus: 0, ml48: 0, mg48: 1, fl48: 0, fg48: 0 },
+      '19': { masuk: 29, hidup: 27, awal: 4, lama: 136, akhir: 5, hp: 136, tt: 6, vvip: 0, vip: 22, k1: 42, k2: 46, k3: 26, kKhusus: 0, ml48: 0, mg48: 1, fl48: 0, fg48: 0 },
+      '27': { masuk: 18, hidup: 15, awal: 3, lama: 88, akhir: 3, hp: 88, tt: 4, vvip: 0, vip: 0, k1: 0, k2: 0, k3: 0, kKhusus: 88, ml48: 1, mg48: 1, fl48: 0, fg48: 1 },
+      '28': { masuk: 15, hidup: 14, awal: 2, lama: 66, akhir: 2, hp: 66, tt: 3, vvip: 0, vip: 0, k1: 0, k2: 0, k3: 0, kKhusus: 66, ml48: 0, mg48: 1, fl48: 0, fg48: 0 },
+      '29': { masuk: 11, hidup: 10, awal: 2, lama: 46, akhir: 2, hp: 46, tt: 2, vvip: 0, vip: 0, k1: 0, k2: 0, k3: 0, kKhusus: 46, ml48: 0, mg48: 0, fl48: 0, fg48: 1 },
+      '31': { masuk: 13, hidup: 12, awal: 2, lama: 62, akhir: 2, hp: 62, tt: 3, vvip: 0, vip: 0, k1: 0, k2: 0, k3: 0, kKhusus: 62, ml48: 0, mg48: 0, fl48: 0, fg48: 1 },
+      '32': { masuk: 11, hidup: 10, awal: 1, lama: 44, akhir: 2, hp: 44, tt: 2, vvip: 0, vip: 0, k1: 0, k2: 0, k3: 0, kKhusus: 44, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
+      '36': { masuk: 24, hidup: 24, awal: 3, lama: 86, akhir: 3, hp: 86, tt: 4, vvip: 0, vip: 12, k1: 24, k2: 30, k3: 20, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 }
     };
 
     const rows: SirsRl32Row[] = INITIAL_RL32_SERVICES.map(srv => {
       const base = baseDistribution[srv.no] || {
-        masuk: 0, hidup: 0, awal: 0, lama: 0, akhir: 0, hp: 0, tt: 2,
+        masuk: 0, hidup: 0, awal: 0, lama: 0, akhir: 0, hp: 0, tt: 0,
         vvip: 0, vip: 0, k1: 0, k2: 0, k3: 0, kKhusus: 0,
         ml48: 0, mg48: 0, fl48: 0, fg48: 0
       };
@@ -571,6 +560,7 @@ export const PelaporanView: React.FC = () => {
       const liveHidup = matches.filter(r => r.status === 'Selesai').length;
       const liveAkhir = matches.filter(r => r.status === 'Dirawat').length;
       const liveHp = liveMasuk * 3;
+      const effectiveTt = base.tt > 0 ? base.tt : (liveMasuk > 0 ? 2 : 0);
 
       return {
         no: srv.no,
@@ -593,7 +583,7 @@ export const PelaporanView: React.FC = () => {
         kelas2: base.k2 + (liveMasuk > 0 ? liveMasuk * 1 : 0),
         kelas3: base.k3,
         kelasKhusus: base.kKhusus,
-        alokasiTTAwal: base.tt
+        alokasiTTAwal: effectiveTt
       };
     });
 
@@ -624,6 +614,56 @@ export const PelaporanView: React.FC = () => {
 
     return [...rows, totalRow];
   }, [filteredRegistrations]);
+
+  // RL 3.1 Indikator Pelayanan (Bulanan t = 30 hari, bersumber langsung dari RL 3.2)
+  const RL31_PERIOD_DAYS = 30;
+  const sirsRl31Data: SirsRl31Row[] = useMemo(() => {
+    const serviceRows = sirsRl32Data.filter(r => !r.isTotal && r.no !== '99');
+
+    const computeRow = (no: string, jenisPelayanan: string, subset: SirsRl32Row[], isTotal = false): SirsRl31Row => {
+      const hp = subset.reduce((s, r) => s + r.hariPerawatan, 0);
+      const tt = Math.max(1, subset.reduce((s, r) => s + r.alokasiTTAwal, 0));
+      const matiLt48 = subset.reduce((s, r) => s + r.keluarMatiL_lt48 + r.keluarMatiP_lt48, 0);
+      const matiGte48 = subset.reduce((s, r) => s + r.keluarMatiL_gte48 + r.keluarMatiP_gte48, 0);
+      const keluarHidup = subset.reduce((s, r) => s + r.keluarHidup, 0);
+      const totalKeluar = Math.max(1, keluarHidup + matiLt48 + matiGte48);
+      const kapasitasHariTT = tt * RL31_PERIOD_DAYS;
+
+      const calcBor = Number(((hp / kapasitasHariTT) * 100).toFixed(1));
+      const calcAlos = Number((hp / totalKeluar).toFixed(2));
+      const calcBto = Number((totalKeluar / tt).toFixed(2));
+      const calcToi = Number(((kapasitasHariTT - hp) / totalKeluar).toFixed(2));
+      const calcNdr = Number(((matiGte48 / totalKeluar) * 1000).toFixed(1));
+      const calcGdr = Number((((matiLt48 + matiGte48) / totalKeluar) * 1000).toFixed(1));
+
+      return {
+        no,
+        jenisPelayanan,
+        bor: calcBor,
+        alos: calcAlos,
+        bto: calcBto,
+        toi: calcToi,
+        ndr: calcNdr,
+        gdr: calcGdr,
+        isTotal
+      };
+    };
+
+    const icuNos = new Set(['27']);
+    const nicuNos = new Set(['31']);
+    const picuNos = new Set(['32']);
+    const intensifLainNos = new Set(['28', '29', '30']);
+    const allIntensif = new Set([...icuNos, ...nicuNos, ...picuNos, ...intensifLainNos]);
+
+    return [
+      computeRow('1', 'Non Intensif', serviceRows.filter(r => !allIntensif.has(r.no))),
+      computeRow('2', 'ICU', serviceRows.filter(r => icuNos.has(r.no))),
+      computeRow('3', 'NICU', serviceRows.filter(r => nicuNos.has(r.no))),
+      computeRow('4', 'PICU', serviceRows.filter(r => picuNos.has(r.no))),
+      computeRow('5', 'Intensif lainnya', serviceRows.filter(r => intensifLainNos.has(r.no))),
+      computeRow('77', 'Rata-rata', serviceRows, true)
+    ];
+  }, [sirsRl32Data]);
 
   // RL 3.3 Rekapitulasi Kegiatan Pelayanan Rawat Darurat (Format Resmi Image 3)
   const sirsRl33Data: SirsRl33Row[] = useMemo(() => {
@@ -2037,17 +2077,23 @@ export const PelaporanView: React.FC = () => {
       {/* ------------------------------------------------------------------------- */}
       {selectedRL === 'RL 3.1' && (
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-          <SirsRl31Table
-            data={sirsRl31Data}
-            metrics={{
-              bor: Number(bor) || 40.0,
-              alos: 3.5,
-              bto: 0.40,
-              toi: 2.1,
-              ndr: 0.0,
-              gdr: 0.0
-            }}
-          />
+          {(() => {
+            const avg = sirsRl31Data.find(r => r.no === '77' || r.isTotal);
+            return (
+              <SirsRl31Table
+                data={sirsRl31Data}
+                periodDays={RL31_PERIOD_DAYS}
+                metrics={avg ? {
+                  bor: avg.bor,
+                  alos: avg.alos,
+                  bto: avg.bto,
+                  toi: avg.toi,
+                  ndr: avg.ndr,
+                  gdr: avg.gdr
+                } : undefined}
+              />
+            );
+          })()}
         </div>
       )}
 

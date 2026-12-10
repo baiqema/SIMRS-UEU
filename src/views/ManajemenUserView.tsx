@@ -34,7 +34,8 @@ export const ALL_SYSTEM_MODULES = [
       { id: 'rekammedis', name: 'Pemeriksaan RME / Rawat Jalan', desc: 'Lembar kerja pemeriksaan dokter poliklinik & triase IGD' },
       { id: 'cppt', name: 'CPPT / Asesmen SOAP', desc: 'Catatan Perkembangan Pasien Terintegrasi multi-profesi PPA' },
       { id: 'informedconsent', name: 'Informed Consent', desc: 'Persetujuan/penolakan tindakan kedokteran & pembiusan' },
-      { id: 'resumemedis', name: 'Resume Medis Pasien', desc: 'Ringkasan pulang pasien rawat inap / rujukan' }
+      { id: 'resumemedis', name: 'Resume Medis Pasien', desc: 'Ringkasan pulang pasien rawat inap / rujukan' },
+      { id: 'pelepasaninformasi', name: 'Pelepasan Informasi Medis', desc: 'Buku register, pengajuan, tracking proses, link unggah & surat pelepasan informasi' }
     ]
   },
   {

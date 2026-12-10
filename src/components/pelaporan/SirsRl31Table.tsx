@@ -1,8 +1,10 @@
 import React from 'react';
 import { SirsRl31Row } from '../../data/sirsRl3Data';
+import { BarberJohnsonChart } from './BarberJohnsonChart';
 
 interface SirsRl31TableProps {
   data: SirsRl31Row[];
+  periodDays?: number;
   metrics?: {
     bor?: number;
     alos?: number;
@@ -13,7 +15,7 @@ interface SirsRl31TableProps {
   };
 }
 
-export const SirsRl31Table: React.FC<SirsRl31TableProps> = ({ data, metrics }) => {
+export const SirsRl31Table: React.FC<SirsRl31TableProps> = ({ data, periodDays = 30, metrics }) => {
   const avgRow = data.find(r => r.no === '77' || r.isTotal);
   const borVal = metrics?.bor !== undefined ? metrics.bor : (avgRow?.bor ?? 40.0);
   const alosVal = metrics?.alos !== undefined ? metrics.alos : (avgRow?.alos ?? 3.5);
@@ -166,6 +168,9 @@ export const SirsRl31Table: React.FC<SirsRl31TableProps> = ({ data, metrics }) =
           </tbody>
         </table>
       </div>
+
+      {/* Grafik Barber-Johnson Terintegrasi dengan Data RL 3.1 (Sumber RL 3.2) */}
+      <BarberJohnsonChart rows={data} periodDays={periodDays} />
     </div>
   );
 };

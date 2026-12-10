@@ -314,18 +314,22 @@ export async function exportFormToPdf(
     // Tunggu render layout & gambar selesai
     await new Promise((r) => setTimeout(r, 150));
 
-    // Cari blok halaman resmi [data-print-page], atau gunakan blok anak utama jika mode tab/rawat jalan
+    // Cari blok halaman resmi [data-print-page], atau gunakan root jika root bertanda data-print-page
     const explicitPages = Array.from(clone.querySelectorAll('[data-print-page]')) as HTMLElement[];
     let blocks: HTMLElement[] = explicitPages;
 
     if (blocks.length === 0) {
-      // Kumpulkan blok anak langsung dari root clone yang masih memiliki konten
-      blocks = Array.from(clone.children).filter(
-        (child): child is HTMLElement =>
-          child instanceof HTMLElement && child.offsetHeight > 0 && child.innerText.trim().length > 0
-      );
-      if (blocks.length === 0) {
+      if (clone.hasAttribute('data-print-page')) {
         blocks = [clone];
+      } else {
+        // Kumpulkan blok anak langsung dari root clone yang masih memiliki konten
+        blocks = Array.from(clone.children).filter(
+          (child): child is HTMLElement =>
+            child instanceof HTMLElement && child.offsetHeight > 0 && child.innerText.trim().length > 0
+        );
+        if (blocks.length === 0) {
+          blocks = [clone];
+        }
       }
     }
 

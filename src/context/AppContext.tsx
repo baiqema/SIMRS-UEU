@@ -3,7 +3,7 @@ import {
   User, Role, RoleId, Patient, Registration, GeneralConsent, MedicalRecord,
   CPPT, InformedConsent, Coding, Claim, Billing, PharmacyRecord, LabRecord,
   RadiologyRecord, Bed, AuditEntry, DokumenBerkas, AsuhanKeperawatan,
-  ResumeMedis, ResumeMedisStatus,
+  ResumeMedis, ResumeMedisStatus, PelepasanInformasiRecord,
   MasterRuangan, MasterBed, MasterDokter, MasterPoli, DoctorPoliMapping, SimClass
 } from '../types';
 import {
@@ -14,6 +14,7 @@ import {
   INITIAL_AUDIT_TRAIL, INITIAL_ICD10, INITIAL_ICD9CM,
   INITIAL_DOKUMEN_BERKAS, INITIAL_RESUME_MEDIS, INITIAL_CLASSES
 } from '../data/mockData';
+import { INITIAL_PELEPASAN_INFORMASI } from '../data/pelepasanInformasiData';
 import {
   INITIAL_MASTER_RUANGAN, INITIAL_MASTER_POLI, INITIAL_MASTER_DOKTER,
   INITIAL_DOCTOR_POLI_MAPPINGS, INITIAL_MASTER_BEDS
@@ -51,6 +52,7 @@ interface AppContextType {
   dokumenBerkas: DokumenBerkas[];
   asuhanKeperawatan: AsuhanKeperawatan[];
   resumeMedisList: ResumeMedis[];
+  pelepasanInformasi: PelepasanInformasiRecord[];
   activePage: string;
   params?: any;
   sidebarCollapsed: boolean;
@@ -143,6 +145,9 @@ interface AppContextType {
   finalizeResumeMedis: (id: string, doctorSignName?: string) => { success: boolean; message: string };
   syncDiagnosisWithVerification: (id: string) => void;
   autoPullResumeFromEncounter: (regId: string) => ResumeMedis;
+  addPelepasanInformasi: (data: Omit<PelepasanInformasiRecord, 'id'>) => PelepasanInformasiRecord;
+  updatePelepasanInformasi: (id: string, updates: Partial<PelepasanInformasiRecord>) => void;
+  deletePelepasanInformasi: (id: string) => void;
   getPatient: (id: string) => Patient | undefined;
   getReg: (id: string) => Registration | undefined;
   getMR: (id: string) => MedicalRecord | undefined;
@@ -236,6 +241,7 @@ const ensureCleanLocalBaseline = () => {
       'simrs_master_dokter',
       'simrs_master_poli',
       'simrs_doctor_poli_mappings',
+      'simrs_pelepasan_informasi',
     ];
     keysToReset.forEach(k => localStorage.removeItem(k));
 
@@ -417,6 +423,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [resumeMedisList, setResumeMedisList] = useSlice<ResumeMedis>('resumeMedisList', () => {
     const saved = localStorage.getItem('simrs_resume_medis');
     return saved ? JSON.parse(saved) : INITIAL_RESUME_MEDIS;
+  });
+
+  const [pelepasanInformasi, setPelepasanInformasi] = useSlice<PelepasanInformasiRecord>('pelepasanInformasi', () => {
+    const saved = localStorage.getItem('simrs_pelepasan_informasi');
+    return saved ? JSON.parse(saved) : INITIAL_PELEPASAN_INFORMASI;
   });
 
   // MASTER DATA SIMRS (SUPERADMIN R01)
@@ -625,6 +636,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setRadiology(INITIAL_RADIOLOGY);
     setBeds(INITIAL_BEDS);
     setResumeMedisList(INITIAL_RESUME_MEDIS);
+    setPelepasanInformasi(INITIAL_PELEPASAN_INFORMASI);
 
     localStorage.setItem('simrs_patients', JSON.stringify(INITIAL_PATIENTS));
     localStorage.setItem('simrs_registrations', JSON.stringify(INITIAL_REGISTRATIONS));
@@ -640,6 +652,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem('simrs_radiology', JSON.stringify(INITIAL_RADIOLOGY));
     localStorage.setItem('simrs_beds', JSON.stringify(INITIAL_BEDS));
     localStorage.setItem('simrs_resumeMedisList', JSON.stringify(INITIAL_RESUME_MEDIS));
+    localStorage.setItem('simrs_pelepasan_informasi', JSON.stringify(INITIAL_PELEPASAN_INFORMASI));
 
     audit('UPDATE', 'SimClass', classId, {
       field_name: 'reset_simulation',
@@ -1544,6 +1557,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return generated;
   };
 
+  const addPelepasanInformasi = (data: Omit<PelepasanInformasiRecord, 'id'>): PelepasanInformasiRecord => {
+    const record: PelepasanInformasiRecord = {
+      ...data,
+      id: genId('PI'),
+    };
+    setPelepasanInformasi(prev => [record, ...prev]);
+    audit('CREATE', 'PelepasanInformasi', record.id, {
+      field_name: 'tujuan',
+      new_value: `${record.noRegister} — ${record.tujuan} (${record.patientName})`,
+    });
+    return record;
+  };
+
+  const updatePelepasanInformasi = (id: string, updates: Partial<PelepasanInformasiRecord>) => {
+    setPelepasanInformasi(prev => prev.map(item => {
+      if (item.id !== id) return item;
+      return {
+        ...item,
+        ...updates,
+        updatedAt: new Date().toISOString(),
+      };
+    }));
+    audit('UPDATE', 'PelepasanInformasi', id, {
+      field_name: 'statusPengajuan',
+      new_value: updates.statusPengajuan || updates.currentStage || 'Diperbarui',
+    });
+  };
+
+  const deletePelepasanInformasi = (id: string) => {
+    const existing = pelepasanInformasi.find(p => p.id === id);
+    setPelepasanInformasi(prev => prev.filter(p => p.id !== id));
+    audit('DELETE', 'PelepasanInformasi', id, {
+      field_name: 'noRegister',
+      old_value: existing?.noRegister || id,
+    });
+  };
+
   const canEditPage = (pageId?: string): boolean => {
     if (!user) return false;
     const targetPage = pageId || activePage;
@@ -2205,6 +2255,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         dokumenBerkas,
         asuhanKeperawatan,
         resumeMedisList,
+        pelepasanInformasi,
         activePage,
         params,
         sidebarCollapsed,
@@ -2232,6 +2283,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         finalizeResumeMedis,
         syncDiagnosisWithVerification,
         autoPullResumeFromEncounter,
+        addPelepasanInformasi,
+        updatePelepasanInformasi,
+        deletePelepasanInformasi,
         addCoding,
         updateCoding,
         saveEncounterCoding,

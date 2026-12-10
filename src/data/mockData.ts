@@ -90,29 +90,29 @@ export const INITIAL_ROLES: Role[] = [
     name: 'Dosen', 
     access: [
       'dashboard', 'portal', 'pendaftaran', 'generalconsent', 'rekammedis', 'cppt', 
-      'keperawatan', 'informedconsent', 'resumemedis', 'farmasi', 'laboratorium', 
+      'keperawatan', 'informedconsent', 'resumemedis', 'pelepasaninformasi', 'farmasi', 'laboratorium', 
       'radiologi', 'coding', 'klaim', 'pelaporan', 'billing', 'pembayaran', 
       'audit', 'logaktivitas', 'manajemenuser'
     ] 
   },
   { id: 'R04', name: 'Mahasiswa (All Modul)', access: ['all'] },
-  { id: 'R05', name: 'Dokter', access: ['dashboard', 'rekammedis', 'cppt', 'informedconsent', 'resumemedis', 'laboratorium', 'radiologi'] },
+  { id: 'R05', name: 'Dokter', access: ['dashboard', 'rekammedis', 'cppt', 'informedconsent', 'resumemedis', 'pelepasaninformasi', 'laboratorium', 'radiologi'] },
   { id: 'R06', name: 'Mahasiswa Perawat', access: ['dashboard', 'rekammedis', 'cppt', 'keperawatan', 'informedconsent', 'resumemedis', 'laboratorium', 'radiologi'] },
-  { id: 'R07', name: 'Mahasiswa Pendaftaran', access: ['dashboard', 'pendaftaran', 'kunjungan', 'indekspasien', 'generalconsent', 'vclaim', 'sep', 'rekammedis'] },
-  { id: 'R08', name: 'Petugas Rekam Medis', access: ['dashboard', 'rekammedis', 'cppt', 'resumemedis', 'coding', 'pelaporan'] },
+  { id: 'R07', name: 'Mahasiswa Pendaftaran', access: ['dashboard', 'pendaftaran', 'kunjungan', 'indekspasien', 'generalconsent', 'pelepasaninformasi', 'vclaim', 'sep', 'rekammedis'] },
+  { id: 'R08', name: 'Petugas Rekam Medis', access: ['dashboard', 'rekammedis', 'cppt', 'resumemedis', 'pelepasaninformasi', 'coding', 'pelaporan'] },
   { 
     id: 'R09', 
     name: 'Mahasiswa Coding', 
     access: [
       'dashboard', 'coding', 'klaim', 'eklaim', 
-      'rekammedis', 'cppt', 'resumemedis', 'informedconsent', 'generalconsent', 
+      'rekammedis', 'cppt', 'resumemedis', 'pelepasaninformasi', 'informedconsent', 'generalconsent', 
       'farmasi', 'laboratorium', 'radiologi', 'pelaporan'
     ] 
   },
   { id: 'R10', name: 'Keuangan/Farmasi', access: ['dashboard', 'billing', 'pembayaran', 'farmasi'] },
-  { id: 'R11', name: 'Petugas Klaim BPJS', access: ['dashboard', 'klaim', 'coding', 'billing'] },
-  { id: 'R12', name: 'Kepala Rekam Medis', access: ['dashboard', 'rekammedis', 'coding', 'pelaporan', 'audit', 'manajemenuser'] },
-  { id: 'R13', name: 'Mahasiswa Pelaporan', access: ['dashboard', 'pelaporan', 'audit'] },
+  { id: 'R11', name: 'Petugas Klaim BPJS', access: ['dashboard', 'klaim', 'coding', 'billing', 'pelepasaninformasi'] },
+  { id: 'R12', name: 'Kepala Rekam Medis', access: ['dashboard', 'rekammedis', 'pelepasaninformasi', 'coding', 'pelaporan', 'audit', 'manajemenuser'] },
+  { id: 'R13', name: 'Mahasiswa Pelaporan', access: ['dashboard', 'pelaporan', 'pelepasaninformasi', 'audit'] },
   { id: 'R14', name: 'Mahasiswa Keperawatan', access: ['dashboard', 'rekammedis', 'cppt', 'keperawatan', 'resumemedis'] },
 ];
 

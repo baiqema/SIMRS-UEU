@@ -26,10 +26,84 @@ import { LogAktivitasView } from './views/LogAktivitasView';
 import { PelaporanView } from './views/PelaporanView';
 import { MetadataRmeView } from './views/MetadataRmeView';
 import { MasterDataView } from './views/MasterDataView';
+import { PelepasanInformasiView } from './views/PelepasanInformasiView';
+import { PelepasanUploadPortalModal } from './components/pelepasan/PelepasanUploadPortalModal';
+import { PelepasanPersyaratanItem } from './types';
 import { ShieldAlert } from 'lucide-react';
 
 const AppContent: React.FC = () => {
-  const { user, activePage, sidebarCollapsed, getRole, booting, classOptions, mustChangePassword } = useApp();
+  const {
+    user, activePage, sidebarCollapsed, getRole, booting, classOptions, mustChangePassword,
+    pelepasanInformasi, updatePelepasanInformasi, patients
+  } = useApp();
+  const [dismissedUploadToken, setDismissedUploadToken] = React.useState(false);
+
+  const urlUploadToken = React.useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('uploadToken') || '';
+  }, []);
+
+  const tokenRecord = React.useMemo(() => {
+    if (!urlUploadToken || dismissedUploadToken) return null;
+    return pelepasanInformasi.find(r => r.uploadToken === urlUploadToken) || null;
+  }, [urlUploadToken, dismissedUploadToken, pelepasanInformasi]);
+
+  const handleCloseStandaloneUpload = () => {
+    setDismissedUploadToken(true);
+    if (typeof window !== 'undefined' && window.location.search.includes('uploadToken')) {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.delete('uploadToken');
+      window.history.replaceState({}, '', nextUrl.toString());
+    }
+  };
+
+  if (tokenRecord) {
+    const matchedPatient = patients.find(
+      p => p.id === tokenRecord.patientId || p.noRM === tokenRecord.patientNoRM
+    ) || null;
+    return (
+      <PelepasanUploadPortalModal
+        isOpen={true}
+        standaloneMode={true}
+        onClose={handleCloseStandaloneUpload}
+        record={tokenRecord}
+        patient={matchedPatient}
+        onUpdatePersyaratan={(recordId: string, updatedItems: PelepasanPersyaratanItem[], actorLabel: string) => {
+          const uploadedCount = updatedItems.filter(i => Boolean(i.fileName)).length;
+          updatePelepasanInformasi(recordId, {
+            persyaratan: updatedItems,
+            trackingLogs: [
+              ...tokenRecord.trackingLogs,
+              {
+                id: `TRK-${Date.now()}`,
+                stage: tokenRecord.currentStage,
+                timestamp: new Date().toISOString(),
+                actor: actorLabel,
+                notes: `Mengunggah berkas lewat Link Unggah (${uploadedCount}/${updatedItems.length} file)`
+              }
+            ]
+          });
+        }}
+        onUpdateGformInfo={(recordId, payload) => {
+          updatePelepasanInformasi(recordId, {
+            ...payload,
+            trackingLogs: [
+              ...tokenRecord.trackingLogs,
+              {
+                id: `TRK-${Date.now()}`,
+                stage: tokenRecord.currentStage,
+                timestamp: new Date().toISOString(),
+                actor: `${tokenRecord.pemohonName} (Portal Unggah)`,
+                notes: payload.gformSubmissionLink
+                  ? `Melampirkan tautan Google Form / Drive: ${payload.gformSubmissionLink}`
+                  : 'Memperbarui info Google Form'
+              }
+            ]
+          });
+        }}
+      />
+    );
+  }
 
   if (booting) {
     return (
@@ -94,6 +168,8 @@ const AppContent: React.FC = () => {
         return <InformedConsentView />;
       case 'resumemedis':
         return <ResumeMedisView />;
+      case 'pelepasaninformasi':
+        return <PelepasanInformasiView />;
       case 'coding':
         return <CodingView />;
       case 'klaim':
