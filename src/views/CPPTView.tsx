@@ -72,8 +72,8 @@ export const CPPTView: React.FC = () => {
         </div>
       </div>
 
-      {/* CPPT Form & History Table (Exact SIMRS Layout from Screenshot) */}
-      <CPPTInputTable patientId={selectedPatientId || undefined} />
+      {/* CPPT Form & History Table */}
+      <CPPTInputTable patientId={selectedPatientId || undefined} compactCpptOnly={true} />
     </div>
   );
 };

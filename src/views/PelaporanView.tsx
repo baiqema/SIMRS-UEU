@@ -52,23 +52,43 @@ export const PelaporanView: React.FC = () => {
   const { beds, registrations, users, coding, medicalRecords, patients, canEditPage } = useApp();
   const isEditable = canEditPage('pelaporan');
 
+  const initialMonthBounds = useMemo(() => {
+    const now = new Date();
+    const y = String(now.getFullYear());
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    return {
+      year: y,
+      month: m,
+      start: `${y}-${m}-01`,
+      end: `${y}-${m}-${String(lastDay).padStart(2, '0')}`
+    };
+  }, []);
+
+  const availableYears = useMemo(() => {
+    const curr = new Date().getFullYear();
+    return Array.from(new Set([String(curr), '2026', '2025', '2024', '2023'])).sort((a, b) =>
+      b.localeCompare(a)
+    );
+  }, []);
+
   const [activeBab, setActiveBab] = useState<BabKey>('BAB4');
   const [selectedRL, setSelectedRL] = useState<string>('RL 3.1');
   const [searchFilter, setSearchFilter] = useState('');
   const [selectedLetter, setSelectedLetter] = useState('SEMUA');
-  const [selectedPeriodMonth, setSelectedPeriodMonth] = useState('08');
-  const [selectedPeriodYear, setSelectedPeriodYear] = useState('2026');
+  const [selectedPeriodMonth, setSelectedPeriodMonth] = useState(initialMonthBounds.month);
+  const [selectedPeriodYear, setSelectedPeriodYear] = useState(initialMonthBounds.year);
 
-  // Filter Date & Search State (Preset, Custom Date Range, and Search Execution)
-  const [datePreset, setDatePreset] = useState<'hari_ini' | 'minggu_ini' | 'bulan_ini' | 'tahun_ini' | 'custom'>('tahun_ini');
-  const [startDate, setStartDate] = useState<string>('2026-01-01');
-  const [endDate, setEndDate] = useState<string>('2026-12-31');
+  // Filter Date & Search State (Default Monthly / Bulan Ini for Barber-Johnson & RL Reports)
+  const [datePreset, setDatePreset] = useState<'hari_ini' | 'minggu_ini' | 'bulan_ini' | 'tahun_ini' | 'custom'>('bulan_ini');
+  const [startDate, setStartDate] = useState<string>(initialMonthBounds.start);
+  const [endDate, setEndDate] = useState<string>(initialMonthBounds.end);
   const [searchKeyword, setSearchKeyword] = useState<string>('');
 
   // Applied filter state (Executed when "Jalankan Filter" is clicked)
   const [appliedSearch, setAppliedSearch] = useState<string>('');
-  const [appliedStartDate, setAppliedStartDate] = useState<string>('2026-01-01');
-  const [appliedEndDate, setAppliedEndDate] = useState<string>('2026-12-31');
+  const [appliedStartDate, setAppliedStartDate] = useState<string>(initialMonthBounds.start);
+  const [appliedEndDate, setAppliedEndDate] = useState<string>(initialMonthBounds.end);
   const [showDatePickerPopover, setShowDatePickerPopover] = useState<boolean>(false);
 
   const formatDateDisplay = (dateStr: string) => {
@@ -176,13 +196,13 @@ export const PelaporanView: React.FC = () => {
       start = monday;
       end = today;
     } else if (preset === 'bulan_ini') {
-      const year = selectedPeriodYear || '2026';
-      const month = selectedPeriodMonth || '08';
+      const year = selectedPeriodYear || initialMonthBounds.year;
+      const month = selectedPeriodMonth || initialMonthBounds.month;
       start = `${year}-${month}-01`;
       const lastDay = new Date(parseInt(year, 10), parseInt(month, 10), 0).getDate();
       end = `${year}-${month}-${String(lastDay).padStart(2, '0')}`;
     } else if (preset === 'tahun_ini') {
-      const year = selectedPeriodYear || '2026';
+      const year = selectedPeriodYear || initialMonthBounds.year;
       start = `${year}-01-01`;
       end = `${year}-12-31`;
     }
@@ -216,6 +236,7 @@ export const PelaporanView: React.FC = () => {
     setEndDate(end);
     setAppliedStartDate(start);
     setAppliedEndDate(end);
+    setDatePreset('bulan_ini');
   };
 
   // Execute Filter Data when Search / Filter button is clicked
@@ -228,11 +249,13 @@ export const PelaporanView: React.FC = () => {
   const handleResetFilter = () => {
     setSearchKeyword('');
     setAppliedSearch('');
-    setDatePreset('tahun_ini');
-    setStartDate('2026-01-01');
-    setEndDate('2026-12-31');
-    setAppliedStartDate('2026-01-01');
-    setAppliedEndDate('2026-12-31');
+    setSelectedPeriodMonth(initialMonthBounds.month);
+    setSelectedPeriodYear(initialMonthBounds.year);
+    setDatePreset('bulan_ini');
+    setStartDate(initialMonthBounds.start);
+    setEndDate(initialMonthBounds.end);
+    setAppliedStartDate(initialMonthBounds.start);
+    setAppliedEndDate(initialMonthBounds.end);
   };
 
   // Dynamic Filtered Registrations by Date & Search Keyword
@@ -503,25 +526,99 @@ export const PelaporanView: React.FC = () => {
     };
   }, [patients, registrations, medicalRecords]);
 
-  // Calculated Hospital Stats for Indicators (Standar Kemenkes RI)
+  // Calculated Bed Capacity Stats (RL 1.3)
   const totalBed = beds.length || 25;
   const occBed = beds.filter(b => b.status === 'Occupied').length || patientStats.ranapCount || 18;
   const bor = ((occBed * 100) / totalBed).toFixed(1);
-  const los = '3.8';
-  const toi = '1.5';
-  const bto = (occBed / totalBed * 6.5).toFixed(1);
-  const ndr = '1.2';
-  const gdr = '2.4';
+
+  const periodDays = useMemo(() => {
+    if (datePreset === 'bulan_ini') {
+      const y = parseInt(selectedPeriodYear, 10) || new Date().getFullYear();
+      const m = parseInt(selectedPeriodMonth, 10) || new Date().getMonth() + 1;
+      return new Date(y, m, 0).getDate();
+    }
+    if (datePreset === 'hari_ini') return 1;
+    if (appliedStartDate && appliedEndDate) {
+      const sMs = new Date(appliedStartDate).getTime();
+      const eMs = new Date(appliedEndDate).getTime();
+      if (Number.isFinite(sMs) && Number.isFinite(eMs) && eMs >= sMs) {
+        return Math.max(1, Math.round((eMs - sMs) / 86400000) + 1);
+      }
+    }
+    return 30;
+  }, [datePreset, selectedPeriodMonth, selectedPeriodYear, appliedStartDate, appliedEndDate]);
+
+  const activePeriodLabel = useMemo(() => {
+    const monthNames = [
+      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+    ];
+    if (datePreset === 'bulan_ini') {
+      const mIdx = Math.max(0, Math.min(11, (parseInt(selectedPeriodMonth, 10) || 1) - 1));
+      return `Bulan ${monthNames[mIdx]} ${selectedPeriodYear} (${periodDays} Hari)`;
+    }
+    return `${appliedStartDate} s/d ${appliedEndDate} (${periodDays} Hari)`;
+  }, [datePreset, selectedPeriodMonth, selectedPeriodYear, appliedStartDate, appliedEndDate, periodDays]);
 
   // =========================================================================
   // SIRS 6.3 RL 3 DATASETS (Disesuaikan 100% Persis Format Resmi Kemenkes RI)
   // =========================================================================
 
-  // RL 3.2 Rekapitulasi Kegiatan Pelayanan Rawat Inap (36 Layanan + 99 TOTAL - Periode Bulanan t = 30 hari)
+  // RL 3.2 Rekapitulasi Kegiatan Pelayanan Rawat Inap (36 Layanan + 99 TOTAL - Periode Bulanan Dinamis)
   const sirsRl32Data: SirsRl32Row[] = useMemo(() => {
     const ranapRegs = filteredRegistrations.filter(r => r.type === 'Rawat Inap');
-    
-    // Baseline sample monthly (30 hari) distribution across active hospital services
+
+    const resolveServiceNo = (textRaw: string): string => {
+      const text = textRaw.toLowerCase();
+      if (text.includes('icu') && !text.includes('nicu') && !text.includes('picu') && !text.includes('iccu') && !text.includes('ricu')) return '27';
+      if (text.includes('nicu')) return '31';
+      if (text.includes('picu')) return '32';
+      if (text.includes('iccu') || text.includes('icvcu')) return '29';
+      if (text.includes('hcu')) return '28';
+      if (text.includes('isolasi')) return '33';
+      if (text.includes('bedah')) return '7';
+      if (text.includes('anak') || text.includes('pediatri') || text.includes('dahlia')) return '3';
+      if (text.includes('obstetri') || text.includes('kebidanan') || text.includes('anggrek')) return '5';
+      if (text.includes('saraf') || text.includes('cempaka')) return '11';
+      if (text.includes('penyakit dalam') || text.includes('internis') || text.includes('mawar')) return '2';
+      for (const s of INITIAL_RL32_SERVICES) {
+        if (s.no !== '1' && s.match?.some(m => text.includes(m))) {
+          return s.no;
+        }
+      }
+      return '1';
+    };
+
+    const ranapByService = new Map<string, typeof ranapRegs>();
+    const representedPatientIds = new Set<string>();
+    const representedPatientNoRMs = new Set<string>();
+
+    ranapRegs.forEach(r => {
+      const srvNo = resolveServiceNo(`${r.poli || ''} ${r.room || ''}`);
+      const existing = ranapByService.get(srvNo) || [];
+      existing.push(r);
+      ranapByService.set(srvNo, existing);
+      if (r.patientId) {
+        representedPatientIds.add(r.patientId);
+        const pt = patients.find(p => p.id === r.patientId);
+        if (pt?.noRM) representedPatientNoRMs.add(pt.noRM);
+      }
+    });
+
+    // Also include newly occupied beds in this period that are not yet linked via ranapRegs
+    const extraBedsByService = new Map<string, number>();
+    beds.forEach(b => {
+      if (b.status !== 'Occupied') return;
+      if (appliedStartDate && b.occupiedSince && b.occupiedSince < appliedStartDate) return;
+      if (appliedEndDate && b.occupiedSince && b.occupiedSince > appliedEndDate) return;
+      if (b.patientId && (representedPatientIds.has(b.patientId) || representedPatientNoRMs.has(b.patientId))) {
+        return;
+      }
+      const srvNo = resolveServiceNo(`${b.room || ''} ${b.roomName || ''} ${b.class || ''}`);
+      extraBedsByService.set(srvNo, (extraBedsByService.get(srvNo) || 0) + 1);
+    });
+
+    // Baseline sample monthly distribution across active hospital services
     const baseDistribution: Record<string, { masuk: number; hidup: number; awal: number; lama: number; akhir: number; hp: number; tt: number; vvip: number; vip: number; k1: number; k2: number; k3: number; kKhusus: number; ml48: number; mg48: number; fl48: number; fg48: number }> = {
       '1':  { masuk: 22, hidup: 21, awal: 3, lama: 90, akhir: 4, hp: 90, tt: 4, vvip: 0, vip: 10, k1: 28, k2: 32, k3: 20, kKhusus: 0, ml48: 0, mg48: 0, fl48: 0, fg48: 0 },
       '2':  { masuk: 76, hidup: 72, awal: 10, lama: 318, akhir: 12, hp: 318, tt: 14, vvip: 12, vip: 44, k1: 96, k2: 104, k3: 62, kKhusus: 0, ml48: 1, mg48: 1, fl48: 0, fg48: 0 },
@@ -551,16 +648,22 @@ export const PelaporanView: React.FC = () => {
         ml48: 0, mg48: 0, fl48: 0, fg48: 0
       };
 
-      const matches = ranapRegs.filter(r => {
-        const text = `${r.poli || ''} ${r.room || ''}`.toLowerCase();
-        return srv.match?.some(m => text.includes(m));
-      });
+      const matches = ranapByService.get(srv.no) || [];
+      const extraBedCount = extraBedsByService.get(srv.no) || 0;
 
-      const liveMasuk = matches.length;
-      const liveHidup = matches.filter(r => r.status === 'Selesai').length;
-      const liveAkhir = matches.filter(r => r.status === 'Dirawat').length;
-      const liveHp = liveMasuk * 3;
-      const effectiveTt = base.tt > 0 ? base.tt : (liveMasuk > 0 ? 2 : 0);
+      const liveMasuk = matches.length + extraBedCount;
+      const dischargedMatches = matches.filter(
+        r => r.status === 'Selesai' || r.status === 'Pulang' || r.status === 'Selesai Diperiksa'
+      );
+      const activeMatches = matches.filter(
+        r => r.status !== 'Selesai' && r.status !== 'Pulang' && r.status !== 'Selesai Diperiksa'
+      );
+      const liveHidup = dischargedMatches.length;
+      const liveAkhir = activeMatches.length + extraBedCount;
+      const liveRegHp = matches.reduce((sum, r) => sum + Math.max(1, Number(r.durasiHari) || 3), 0);
+      const liveLama = dischargedMatches.reduce((sum, r) => sum + Math.max(1, Number(r.durasiHari) || 3), 0);
+      const liveHp = liveRegHp + extraBedCount * 3;
+      const effectiveTt = base.tt > 0 ? base.tt : (liveMasuk > 0 ? Math.max(2, liveMasuk) : 0);
 
       return {
         no: srv.no,
@@ -574,7 +677,7 @@ export const PelaporanView: React.FC = () => {
         keluarMatiL_gte48: base.mg48,
         keluarMatiP_lt48: base.fl48,
         keluarMatiP_gte48: base.fg48,
-        lamaDirawat: base.lama + (liveHidup * 3),
+        lamaDirawat: base.lama + liveLama,
         pasienAkhir: base.akhir + liveAkhir,
         hariPerawatan: base.hp + liveHp,
         kelasVVIP: base.vvip,
@@ -613,10 +716,9 @@ export const PelaporanView: React.FC = () => {
     };
 
     return [...rows, totalRow];
-  }, [filteredRegistrations]);
+  }, [filteredRegistrations, beds, patients, appliedStartDate, appliedEndDate]);
 
-  // RL 3.1 Indikator Pelayanan (Bulanan t = 30 hari, bersumber langsung dari RL 3.2)
-  const RL31_PERIOD_DAYS = 30;
+  // RL 3.1 Indikator Pelayanan (Bulanan Dinamis sesuai periodDays, bersumber langsung dari RL 3.2)
   const sirsRl31Data: SirsRl31Row[] = useMemo(() => {
     const serviceRows = sirsRl32Data.filter(r => !r.isTotal && r.no !== '99');
 
@@ -627,7 +729,7 @@ export const PelaporanView: React.FC = () => {
       const matiGte48 = subset.reduce((s, r) => s + r.keluarMatiL_gte48 + r.keluarMatiP_gte48, 0);
       const keluarHidup = subset.reduce((s, r) => s + r.keluarHidup, 0);
       const totalKeluar = Math.max(1, keluarHidup + matiLt48 + matiGte48);
-      const kapasitasHariTT = tt * RL31_PERIOD_DAYS;
+      const kapasitasHariTT = tt * periodDays;
 
       const calcBor = Number(((hp / kapasitasHariTT) * 100).toFixed(1));
       const calcAlos = Number((hp / totalKeluar).toFixed(2));
@@ -663,7 +765,7 @@ export const PelaporanView: React.FC = () => {
       computeRow('5', 'Intensif lainnya', serviceRows.filter(r => intensifLainNos.has(r.no))),
       computeRow('77', 'Rata-rata', serviceRows, true)
     ];
-  }, [sirsRl32Data]);
+  }, [sirsRl32Data, periodDays]);
 
   // RL 3.3 Rekapitulasi Kegiatan Pelayanan Rawat Darurat (Format Resmi Image 3)
   const sirsRl33Data: SirsRl33Row[] = useMemo(() => {
@@ -1333,7 +1435,7 @@ export const PelaporanView: React.FC = () => {
             <span className="text-[11px] font-extrabold text-sky-200 pl-1">Periode:</span>
             <select
               value={selectedPeriodMonth}
-              onChange={e => setSelectedPeriodMonth(e.target.value)}
+              onChange={e => handlePeriodMonthChange(e.target.value)}
               className="bg-slate-800 text-white font-bold p-1 rounded-lg text-xs border border-white/20"
             >
               <option value="01">Januari</option>
@@ -1351,12 +1453,12 @@ export const PelaporanView: React.FC = () => {
             </select>
             <select
               value={selectedPeriodYear}
-              onChange={e => setSelectedPeriodYear(e.target.value)}
+              onChange={e => handlePeriodYearChange(e.target.value)}
               className="bg-slate-800 text-white font-bold p-1 rounded-lg text-xs border border-white/20"
             >
-              <option value="2026">2026</option>
-              <option value="2025">2025</option>
-              <option value="2024">2024</option>
+              {availableYears.map(y => (
+                <option key={y} value={y}>{y}</option>
+              ))}
             </select>
           </div>
 
@@ -1509,10 +1611,9 @@ export const PelaporanView: React.FC = () => {
                 onChange={e => handlePeriodYearChange(e.target.value)}
                 className="bg-white border border-slate-200 rounded-lg px-2.5 py-1 font-bold text-slate-800 text-xs"
               >
-                <option value="2026">2026</option>
-                <option value="2025">2025</option>
-                <option value="2024">2024</option>
-                <option value="2023">2023</option>
+                {availableYears.map(y => (
+                  <option key={y} value={y}>{y}</option>
+                ))}
               </select>
             </div>
             <div className="text-[11px] text-slate-500 font-mono">
@@ -1561,12 +1662,12 @@ export const PelaporanView: React.FC = () => {
           </button>
 
           {/* Reset Filter Button */}
-          {(appliedSearch || datePreset !== 'tahun_ini' || appliedStartDate !== `${selectedPeriodYear}-01-01` || appliedEndDate !== `${selectedPeriodYear}-12-31`) && (
+          {(appliedSearch || datePreset !== 'bulan_ini' || appliedStartDate !== initialMonthBounds.start || appliedEndDate !== initialMonthBounds.end) && (
             <button
               type="button"
               onClick={handleResetFilter}
               className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs flex items-center gap-1.5 border border-slate-200 cursor-pointer transition-all"
-              title="Reset semua filter ke kondisi awal tahun penuh"
+              title="Reset semua filter ke bulan berjalan"
             >
               <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
               <span>Reset</span>
@@ -2082,7 +2183,8 @@ export const PelaporanView: React.FC = () => {
             return (
               <SirsRl31Table
                 data={sirsRl31Data}
-                periodDays={RL31_PERIOD_DAYS}
+                periodDays={periodDays}
+                periodLabel={activePeriodLabel}
                 metrics={avg ? {
                   bor: avg.bor,
                   alos: avg.alos,

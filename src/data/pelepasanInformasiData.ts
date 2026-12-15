@@ -29,28 +29,28 @@ export const TUJUAN_PELEPASAN_OPTIONS: {
     value: 'Asuransi',
     label: 'Asuransi (Klaim Asuransi / Jasa Raharja / BPJS TK)',
     defaultAlur: 'Dengan Dokter (DPJP)',
-    defaultTargetMenit: 2880, // 2 hari kerja
+    defaultTargetMenit: 2880,
     description: 'Pengisian formulir medis asuransi oleh DPJP & lampiran resume medis.'
   },
   {
     value: 'SKM',
     label: 'SKM (Surat Keterangan Medis)',
     defaultAlur: 'Dengan Dokter (DPJP)',
-    defaultTargetMenit: 1440, // 1 hari kerja
+    defaultTargetMenit: 1440,
     description: 'Surat keterangan medis resmi ditandatangani dokter pemeriksa / DPJP.'
   },
   {
     value: 'Visum et Repertum',
     label: 'Visum et Repertum (VeR)',
     defaultAlur: 'Dengan Dokter (DPJP)',
-    defaultTargetMenit: 4320, // 3 hari kerja
+    defaultTargetMenit: 4320,
     description: 'Keterangan tertulis dokter atas dasar pemeriksaan forensik/medis sesuai SPV Polri.'
   },
   {
     value: 'Rujukan / Second Opinion',
     label: 'Rujukan / Second Opinion (Salinan Rekam Medis)',
     defaultAlur: 'Pre-Typing / Salinan (Tanpa Dokter)',
-    defaultTargetMenit: 60, // 60 menit (pre-typing / copy)
+    defaultTargetMenit: 60,
     description: 'Salinan/copy Resume Medis Final, Hasil Lab & Radiologi yang sudah tervalidasi.'
   },
   {
@@ -72,33 +72,85 @@ export const DOKUMEN_DIMINTA_OPTIONS: string[] = [
   'Surat Keterangan Rawat / Kelahiran'
 ];
 
-export function buildPersyaratanTemplate(tujuan: TujuanPelepasanInformasi): PelepasanPersyaratanItem[] {
+export const PELEPASAN_MAX_HOURS = 7 * 24; // 7x24 jam = 168 jam
+export const PELEPASAN_MAX_MINUTES = PELEPASAN_MAX_HOURS * 60; // 10080 menit
+export const PELEPASAN_MAX_MS = PELEPASAN_MAX_HOURS * 60 * 60 * 1000;
+
+export function calculateAgeYears(dobStr?: string, referenceDate: Date = new Date()): number | null {
+  if (!dobStr || !dobStr.trim()) return null;
+  const dob = new Date(dobStr);
+  if (Number.isNaN(dob.getTime())) return null;
+  let age = referenceDate.getFullYear() - dob.getFullYear();
+  const monthDiff = referenceDate.getMonth() - dob.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && referenceDate.getDate() < dob.getDate())) {
+    age -= 1;
+  }
+  return age >= 0 ? age : null;
+}
+
+export function isPatientUnder17(dobStr?: string, manualChildFlag?: boolean, referenceDate: Date = new Date()): boolean {
+  if (manualChildFlag === true) return true;
+  const age = calculateAgeYears(dobStr, referenceDate);
+  if (age !== null) return age < 17;
+  return false;
+}
+
+export interface PersyaratanTemplateOptions {
+  isPasienAnak?: boolean;
+  patientDob?: string;
+}
+
+export function buildPersyaratanTemplate(
+  tujuan: TujuanPelepasanInformasi,
+  options?: PersyaratanTemplateOptions
+): PelepasanPersyaratanItem[] {
+  const isAnak = isPatientUnder17(options?.patientDob, options?.isPasienAnak);
+
+  const identityReq = isAnak
+    ? {
+        label: 'Fotokopi KK atau KIA Pasien (< 17 Tahun) & KTP Penanggung Jawab / Pemohon (Tanpa KTP Pasien)',
+        wajib: true
+      }
+    : {
+        label: 'Fotokopi KTP Pasien & KTP Pemohon',
+        wajib: true
+      };
+
   const templates: Record<TujuanPelepasanInformasi, Array<{ label: string; wajib: boolean }>> = {
     Asuransi: [
       { label: 'Formulir Klaim Asuransi dari perusahaan penjamin', wajib: true },
+      { label: 'Resume Medis Pasien', wajib: true },
       { label: 'Surat Kuasa bermeterai dari pasien / ahli waris (jika diwakilkan)', wajib: true },
-      { label: 'Fotokopi KTP Pasien & KTP Pemohon', wajib: true },
+      identityReq,
       { label: 'Kartu Kepesertaan / Nomor Polis Asuransi', wajib: false }
     ],
     SKM: [
-      { label: 'Surat Permohonan Tertulis Pemohon / Instansi', wajib: true },
-      { label: 'Fotokopi KTP Pasien & KTP Pemohon', wajib: true },
-      { label: 'Surat Kuasa bermeterai (jika bukan pasien sendiri)', wajib: false },
-      { label: 'Kartu Identitas Berobat / No. Rekam Medis Pasien', wajib: true }
+      { label: 'Resume Medis Pasien', wajib: true },
+      identityReq,
+      { label: 'Surat Kuasa bermeterai (jika bukan pasien sendiri / selain orang tua anak)', wajib: false }
     ],
     'Visum et Repertum': [
       { label: 'Surat Permintaan Visum (SPV) / Surat Pengantar Resmi Kepolisian', wajib: true },
       { label: 'Kartu Tanda Anggota (KTA) / Identitas Penyidik Kepolisian', wajib: true },
-      { label: 'Identitas Korban / Pasien (KTP / KK / Gelang Pasien)', wajib: true }
+      isAnak
+        ? {
+            label: 'Identitas Korban / Pasien Anak (< 17 Thn): KK / KIA & KTP Penanggung Jawab / Orang Tua',
+            wajib: true
+          }
+        : {
+            label: 'Identitas Korban / Pasien (KTP) & KTP Pemohon',
+            wajib: true
+          }
     ],
     'Rujukan / Second Opinion': [
-      { label: 'Fotokopi KTP Pasien & KTP Pemohon', wajib: true },
+      { label: 'Resume Medis Pasien', wajib: true },
+      identityReq,
       { label: 'Surat Kuasa bermeterai (jika diwakilkan keluarga)', wajib: false },
       { label: 'Surat Pengantar Dokter / Fasyankes Tujuan (opsional)', wajib: false }
     ],
     Lainnya: [
-      { label: 'Surat Permohonan Resmi yang menjelaskan tujuan penggunaan informasi', wajib: true },
-      { label: 'Fotokopi KTP Pasien & KTP Pemohon', wajib: true },
+      { label: 'Resume Medis Pasien', wajib: true },
+      identityReq,
       { label: 'Surat Kuasa / Persetujuan Tertulis Pasien (jika diwakilkan)', wajib: true }
     ]
   };
@@ -111,17 +163,231 @@ export function buildPersyaratanTemplate(tujuan: TujuanPelepasanInformasi): Pele
   }));
 }
 
+export interface PelepasanTimeLimitInfo {
+  startMs: number;
+  deadlineMs: number;
+  deadlineDisplay: string;
+  elapsedMinutes: number;
+  remainingMinutes: number;
+  isExpired: boolean;
+  isNearLimit: boolean;
+  statusLabel: string;
+}
+
+export function getPelepasanTimeLimitStatus(
+  rec: Pick<PelepasanInformasiRecord, 'tanggalPengajuan' | 'jamPengajuan' | 'createdAt' | 'statusPengajuan' | 'handedOverAt' | 'readyAt' | 'currentStage'>,
+  nowMs: number = Date.now()
+): PelepasanTimeLimitInfo {
+  const startCandidate = rec.tanggalPengajuan
+    ? new Date(`${rec.tanggalPengajuan}T${rec.jamPengajuan || '08:00'}:00`).getTime()
+    : new Date(rec.createdAt).getTime();
+  const startMs = Number.isFinite(startCandidate) ? startCandidate : nowMs;
+  const deadlineMs = startMs + PELEPASAN_MAX_MS;
+
+  const deadlineDate = new Date(deadlineMs);
+  const deadlineDisplay = `${deadlineDate.toISOString().split('T')[0]} ${deadlineDate.toTimeString().slice(0, 5)} WIB`;
+
+  const isCompletedOrRejected =
+    rec.statusPengajuan === 'Ditolak' ||
+    rec.currentStage === 'Sudah Diserahkan' ||
+    rec.currentStage === 'Siap Diambil';
+
+  const compareMs =
+    isCompletedOrRejected && (rec.handedOverAt || rec.readyAt)
+      ? new Date(rec.handedOverAt || rec.readyAt!).getTime()
+      : nowMs;
+
+  const safeCompareMs = Number.isFinite(compareMs) ? compareMs : nowMs;
+  const elapsedMinutes = Math.max(0, Math.round((safeCompareMs - startMs) / 60000));
+  const remainingMinutes = Math.max(0, Math.round((deadlineMs - safeCompareMs) / 60000));
+  const isExpired = safeCompareMs > deadlineMs;
+  const isNearLimit = !isExpired && remainingMinutes <= 24 * 60;
+
+  let statusLabel = `Sisa ${formatDurationMinutes(remainingMinutes)} (dari batas 7x24 jam)`;
+  if (rec.statusPengajuan === 'Ditolak') {
+    statusLabel = isExpired
+      ? 'Melewati batas 7x24 jam — Ditolak otomatis'
+      : 'Pengajuan ditolak sebelum batas 7x24 jam';
+  } else if (rec.statusPengajuan === 'Diterima' && (rec.currentStage === 'Sudah Diserahkan' || rec.currentStage === 'Siap Diambil')) {
+    statusLabel = isExpired ? 'Selesai melewati 7x24 jam' : 'Selesai dalam batas 7x24 jam';
+  } else if (isExpired) {
+    statusLabel = 'Melewati batas 7x24 jam (168 jam) — Otomatis Ditolak';
+  }
+
+  return {
+    startMs,
+    deadlineMs,
+    deadlineDisplay,
+    elapsedMinutes,
+    remainingMinutes,
+    isExpired,
+    isNearLimit,
+    statusLabel
+  };
+}
+
+export function applyAutoRejectExpiredPelepasan(
+  records: PelepasanInformasiRecord[],
+  nowMs: number = Date.now()
+): { updated: PelepasanInformasiRecord[]; expiredCount: number } {
+  let expiredCount = 0;
+  const nowIso = new Date(nowMs).toISOString();
+
+  const updated = records.map(rec => {
+    if (rec.statusPengajuan !== 'Menunggu Verifikasi') return rec;
+    const limitInfo = getPelepasanTimeLimitStatus(rec, nowMs);
+    if (!limitInfo.isExpired) return rec;
+
+    expiredCount += 1;
+    const reason =
+      'Otomatis ditolak sistem: pengajuan melebihi batas waktu 7x24 jam (168 jam) tanpa verifikasi & kelengkapan berkas.';
+    return {
+      ...rec,
+      statusPengajuan: 'Ditolak' as const,
+      currentStage: 'Ditolak' as const,
+      alasanPenolakan: rec.alasanPenolakan || reason,
+      trackingLogs: [
+        ...(rec.trackingLogs || []),
+        {
+          id: `TRK-EXPIRED-${rec.id}-${nowMs}`,
+          stage: 'Ditolak' as const,
+          timestamp: nowIso,
+          actor: 'Sistem SIMRS (Batas 7x24 Jam)',
+          notes: reason
+        }
+      ],
+      updatedAt: nowIso
+    };
+  });
+
+  return { updated, expiredCount };
+}
+
 export function generateUploadToken(regNumber: string): string {
   const suffix = Math.random().toString(36).substring(2, 7).toUpperCase();
   return `UP-${regNumber.replace(/[^A-Z0-9]/gi, '')}-${suffix}`;
 }
 
-export function getPatientUploadLink(token: string): string {
-  if (typeof window === 'undefined') return `?uploadToken=${encodeURIComponent(token)}`;
-  const url = new URL(window.location.href);
-  url.search = `?uploadToken=${encodeURIComponent(token)}`;
-  url.hash = '';
-  return url.toString();
+export function getPublicAppOrigin(): string {
+  if (typeof window === 'undefined') return '';
+  return window.location.origin.replace(/\/+$/, '');
+}
+
+export function getPatientUploadLink(token: string, classId?: string): string {
+  const safeToken = encodeURIComponent(token.trim());
+  const params = new URLSearchParams();
+  if (classId) params.set('classId', classId);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  const path = `/form-pengajuan/${safeToken}${qs}`;
+  if (typeof window === 'undefined') return path;
+  return `${getPublicAppOrigin()}${path}`;
+}
+
+export function getSelfPengajuanLink(classId?: string): string {
+  const params = new URLSearchParams();
+  if (classId) params.set('classId', classId);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  const path = `/form-pengajuan${qs}`;
+  if (typeof window === 'undefined') return path;
+  return `${getPublicAppOrigin()}${path}`;
+}
+
+export interface StandalonePortalRoute {
+  isStandalone: boolean;
+  uploadToken: string;
+  pengajuanMode: boolean;
+  classId: string;
+}
+
+export function parseStandalonePortalUrl(
+  loc?: Pick<Location, 'pathname' | 'search' | 'hash'>
+): StandalonePortalRoute {
+  const target = loc ?? (typeof window !== 'undefined' ? window.location : null);
+  if (!target) {
+    return { isStandalone: false, uploadToken: '', pengajuanMode: false, classId: '' };
+  }
+
+  const pathname = (target.pathname || '').replace(/\/+$/, '');
+  const pathMatch = pathname.match(/^\/(?:form-pengajuan|pengajuan-pelepasan)(?:\/([^/]+))?$/i);
+  let pathToken = '';
+  if (pathMatch?.[1]) {
+    try {
+      pathToken = decodeURIComponent(pathMatch[1]).trim();
+    } catch {
+      pathToken = pathMatch[1].trim();
+    }
+  }
+
+  const sp = new URLSearchParams(target.search || '');
+  const rawHash = (target.hash || '').replace(/^#/, '');
+  let hashPathMatch: RegExpMatchArray | null = null;
+  let hashParams = new URLSearchParams();
+
+  if (rawHash) {
+    const [hashPathPart, hashQueryPart] = rawHash.split('?');
+    if (hashPathPart.startsWith('/')) {
+      hashPathMatch = hashPathPart
+        .replace(/\/+$/, '')
+        .match(/^\/(?:form-pengajuan|pengajuan-pelepasan)(?:\/([^/]+))?$/i);
+      if (hashQueryPart) hashParams = new URLSearchParams(hashQueryPart);
+    } else if (hashPathPart.includes('=')) {
+      hashParams = new URLSearchParams(rawHash);
+    }
+  }
+
+  let hashToken = '';
+  if (hashPathMatch?.[1]) {
+    try {
+      hashToken = decodeURIComponent(hashPathMatch[1]).trim();
+    } catch {
+      hashToken = hashPathMatch[1].trim();
+    }
+  }
+
+  const rawToken = (
+    pathToken ||
+    sp.get('uploadToken') ||
+    hashToken ||
+    hashParams.get('uploadToken') ||
+    ''
+  ).trim();
+  const isNewToken = rawToken.toUpperCase() === 'BARU';
+  const uploadToken = isNewToken ? '' : rawToken;
+
+  const pengajuanMode = Boolean(
+    pathMatch ||
+      hashPathMatch ||
+      isNewToken ||
+      sp.get('pengajuanPelepasan') === '1' ||
+      sp.get('form') === 'pelepasan' ||
+      sp.get('gform') === 'pelepasan' ||
+      hashParams.get('pengajuanPelepasan') === '1' ||
+      hashParams.get('form') === 'pelepasan' ||
+      hashParams.get('gform') === 'pelepasan'
+  );
+
+  const classId = (sp.get('classId') || hashParams.get('classId') || '').trim();
+  const isStandalone = Boolean(pengajuanMode || uploadToken);
+
+  return { isStandalone, uploadToken, pengajuanMode, classId };
+}
+
+export function normalizeExternalUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+export function isGoogleFormEditUrl(raw: string): boolean {
+  const normalized = normalizeExternalUrl(raw);
+  return /docs\.google\.com\/forms\/d\/[^/]+\/edit/i.test(normalized);
+}
+
+export function toGoogleFormViewUrl(raw: string): string {
+  const normalized = normalizeExternalUrl(raw);
+  if (!normalized) return '';
+  return normalized.replace(/\/edit(\?.*)?$/i, '/viewform?usp=sf_link');
 }
 
 export function formatDurationMinutes(totalMinutes: number): string {
@@ -192,14 +458,20 @@ export const INITIAL_PELEPASAN_INFORMASI: PelepasanInformasiRecord[] = [
     patientId: 'P001',
     patientNoRM: '00-01-01',
     patientName: 'Tn. Ahmad Fauzi',
+    patientDob: '1980-05-15',
+    isPasienAnak: false,
     pemohonName: 'Ny. Siti Aminah',
     pemohonDob: '1982-04-19',
     pemohonPhone: '081288994411',
     pemohonAddress: 'Jl. Kebon Jeruk Raya No. 18, Jakarta Barat',
     hubunganDenganPasien: 'Istri',
+    penanggungJawab: 'Ny. Siti Aminah',
+    hubunganPenanggungJawab: 'Istri',
     tujuan: 'Asuransi',
-    dokumenDiminta: ['Formulir Medis Asuransi (Isian DPJP)', 'Copy / Print Resume Medis Final'],
+    keperluanPermohonan: 'Klaim rawat inap asuransi Prudential atas nama Tn. Ahmad Fauzi',
+    dokumenDiminta: [],
     alurProses: 'Dengan Dokter (DPJP)',
+    pemohonSubmittedAt: '2026-12-08T09:18:00',
     persyaratan: [
       {
         id: 'REQ-ASUR-1',
@@ -220,6 +492,18 @@ export const INITIAL_PELEPASAN_INFORMASI: PelepasanInformasiRecord[] = [
       },
       {
         id: 'REQ-ASUR-2',
+        label: 'Resume Medis Pasien',
+        wajib: true,
+        checked: true,
+        checkedBy: 'Dewi Lestari, A.Md.RMIK',
+        checkedAt: '2026-12-08 09:20',
+        validationStatus: 'Diterima',
+        validationNote: 'Resume medis final terlampir',
+        validatedBy: 'Dewi Lestari, A.Md.RMIK',
+        validatedAt: '2026-12-08 09:20'
+      },
+      {
+        id: 'REQ-ASUR-3',
         label: 'Surat Kuasa bermeterai dari pasien / ahli waris (jika diwakilkan)',
         wajib: true,
         checked: true,
@@ -236,7 +520,7 @@ export const INITIAL_PELEPASAN_INFORMASI: PelepasanInformasiRecord[] = [
         validatedAt: '2026-12-08 09:21'
       },
       {
-        id: 'REQ-ASUR-3',
+        id: 'REQ-ASUR-4',
         label: 'Fotokopi KTP Pasien & KTP Pemohon',
         wajib: true,
         checked: true,
@@ -250,14 +534,6 @@ export const INITIAL_PELEPASAN_INFORMASI: PelepasanInformasiRecord[] = [
         validationStatus: 'Diterima',
         validatedBy: 'Dewi Lestari, A.Md.RMIK',
         validatedAt: '2026-12-08 09:22'
-      },
-      {
-        id: 'REQ-ASUR-4',
-        label: 'Kartu Kepesertaan / Nomor Polis Asuransi',
-        wajib: false,
-        checked: true,
-        checkedBy: 'Dewi Lestari, A.Md.RMIK',
-        checkedAt: '2026-12-08 09:22'
       }
     ],
     uploadToken: 'UP-PI20260001-ASX91',
@@ -291,17 +567,33 @@ export const INITIAL_PELEPASAN_INFORMASI: PelepasanInformasiRecord[] = [
     patientId: 'P002',
     patientNoRM: '00-01-02',
     patientName: 'Ny. Siti Aminah',
+    patientDob: '1988-09-12',
+    isPasienAnak: false,
     pemohonName: 'Ny. Siti Aminah',
     pemohonDob: '1988-09-12',
     pemohonPhone: '081344556677',
     pemohonAddress: 'Jl. Kemanggisan Ilir No. 45, Palmerah, Jakarta Barat',
     hubunganDenganPasien: 'Pasien Sendiri',
+    penanggungJawab: 'Ny. Siti Aminah',
+    hubunganPenanggungJawab: 'Pasien Sendiri',
     tujuan: 'Rujukan / Second Opinion',
-    dokumenDiminta: ['Copy / Print Resume Medis Final', 'Salinan Hasil Laboratorium', 'Salinan Hasil Radiologi / EKG'],
+    keperluanPermohonan: 'Kontrol rujukan & second opinion ke Poliklinik Penyakit Dalam RSCM',
+    dokumenDiminta: [],
     alurProses: 'Pre-Typing / Salinan (Tanpa Dokter)',
     persyaratan: [
       {
         id: 'REQ-RUJU-1',
+        label: 'Resume Medis Pasien',
+        wajib: true,
+        checked: true,
+        checkedBy: 'Dewi Lestari, A.Md.RMIK',
+        checkedAt: '2026-12-09 10:35',
+        validationStatus: 'Diterima',
+        validatedBy: 'Dewi Lestari, A.Md.RMIK',
+        validatedAt: '2026-12-09 10:35'
+      },
+      {
+        id: 'REQ-RUJU-2',
         label: 'Fotokopi KTP Pasien & KTP Pemohon',
         wajib: true,
         checked: true,
@@ -318,18 +610,10 @@ export const INITIAL_PELEPASAN_INFORMASI: PelepasanInformasiRecord[] = [
         validatedAt: '2026-12-09 10:35'
       },
       {
-        id: 'REQ-RUJU-2',
+        id: 'REQ-RUJU-3',
         label: 'Surat Kuasa bermeterai (jika diwakilkan keluarga)',
         wajib: false,
         checked: false
-      },
-      {
-        id: 'REQ-RUJU-3',
-        label: 'Surat Pengantar Dokter / Fasyankes Tujuan (opsional)',
-        wajib: false,
-        checked: true,
-        checkedBy: 'Dewi Lestari, A.Md.RMIK',
-        checkedAt: '2026-12-09 10:36'
       }
     ],
     uploadToken: 'UP-PI20260002-PRT42',
@@ -358,44 +642,47 @@ export const INITIAL_PELEPASAN_INFORMASI: PelepasanInformasiRecord[] = [
     patientId: 'P003',
     patientNoRM: '00-01-03',
     patientName: 'An. Rizky Ramadhan',
+    patientDob: '2016-05-12',
+    isPasienAnak: true,
     pemohonName: 'Tn. Hendra Wijaya',
     pemohonDob: '1979-11-03',
     pemohonPhone: '081577889900',
     pemohonAddress: 'Jl. Arjuna Selatan No. 12, Jakarta Barat',
     hubunganDenganPasien: 'Orang Tua',
+    penanggungJawab: 'Tn. Hendra Wijaya',
+    hubunganPenanggungJawab: 'Orang Tua',
     tujuan: 'SKM',
-    dokumenDiminta: ['Surat Keterangan Medis (SKM)'],
+    keperluanPermohonan: 'Surat Keterangan Medis anak (< 17 tahun) untuk keperluan izin sekolah',
+    dokumenDiminta: [],
     alurProses: 'Dengan Dokter (DPJP)',
     persyaratan: [
       {
         id: 'REQ-SKM-1',
-        label: 'Surat Permohonan Tertulis Pemohon / Instansi',
+        label: 'Resume Medis Pasien',
         wajib: true,
         checked: true,
         checkedBy: 'Dewi Lestari, A.Md.RMIK',
-        checkedAt: '2026-12-10 08:12'
+        checkedAt: '2026-12-10 08:12',
+        validationStatus: 'Diterima',
+        validatedBy: 'Dewi Lestari, A.Md.RMIK',
+        validatedAt: '2026-12-10 08:12'
       },
       {
         id: 'REQ-SKM-2',
-        label: 'Fotokopi KTP Pasien & KTP Pemohon',
+        label: 'Fotokopi KK atau KIA Pasien (< 17 Tahun) & KTP Penanggung Jawab / Pemohon (Tanpa KTP Pasien)',
         wajib: true,
         checked: true,
         checkedBy: 'Dewi Lestari, A.Md.RMIK',
-        checkedAt: '2026-12-10 08:12'
+        checkedAt: '2026-12-10 08:12',
+        validationStatus: 'Diterima',
+        validatedBy: 'Dewi Lestari, A.Md.RMIK',
+        validatedAt: '2026-12-10 08:12'
       },
       {
         id: 'REQ-SKM-3',
-        label: 'Surat Kuasa bermeterai (jika bukan pasien sendiri)',
+        label: 'Surat Kuasa bermeterai (jika bukan pasien sendiri / selain orang tua anak)',
         wajib: false,
         checked: false
-      },
-      {
-        id: 'REQ-SKM-4',
-        label: 'Kartu Identitas Berobat / No. Rekam Medis Pasien',
-        wajib: true,
-        checked: true,
-        checkedBy: 'Dewi Lestari, A.Md.RMIK',
-        checkedAt: '2026-12-10 08:13'
       }
     ],
     uploadToken: 'UP-PI20260003-SKM18',
@@ -406,10 +693,10 @@ export const INITIAL_PELEPASAN_INFORMASI: PelepasanInformasiRecord[] = [
     sentToDoctorAt: '2026-12-10T08:30:00',
     doctorName: 'dr. Ratna Sari, Sp.A',
     petugasName: 'Dewi Lestari, A.Md.RMIK',
-    catatanTambahan: 'SKM untuk keperluan izin sekolah/keperluan medis anak, sedang menunggu tanda tangan dr. Ratna Sari, Sp.A.',
+    catatanTambahan: 'SKM pasien anak (< 17 tahun) menggunakan KK/KIA pasien dan KTP orang tua/penanggung jawab.',
     trackingLogs: [
       { id: 'TRK-1', stage: 'Pengajuan Masuk', timestamp: '2026-12-10T08:05:00', actor: 'Tn. Hendra Wijaya', notes: 'Pengajuan Surat Keterangan Medis anak' },
-      { id: 'TRK-2', stage: 'Verifikasi Persyaratan', timestamp: '2026-12-10T08:15:00', actor: 'Dewi Lestari, A.Md.RMIK', notes: 'Persyaratan wajib lengkap' },
+      { id: 'TRK-2', stage: 'Verifikasi Persyaratan', timestamp: '2026-12-10T08:15:00', actor: 'Dewi Lestari, A.Md.RMIK', notes: 'Resume medis & KK/KIA anak + KTP orang tua lengkap' },
       { id: 'TRK-3', stage: 'Proses di Dokter', timestamp: '2026-12-10T08:30:00', actor: 'Dewi Lestari, A.Md.RMIK', notes: 'Diserahkan ke poli anak untuk pengisian & TTD DPJP' }
     ],
     createdAt: '2026-12-10T08:05:00',
@@ -423,13 +710,18 @@ export const INITIAL_PELEPASAN_INFORMASI: PelepasanInformasiRecord[] = [
     patientId: 'P004',
     patientNoRM: '00-01-04',
     patientName: 'Tn. Budi Santoso',
+    patientDob: '1976-02-18',
+    isPasienAnak: false,
     pemohonName: 'Briptu Andi Kurniawan',
     pemohonDob: '1993-07-21',
     pemohonPhone: '081900112233',
     pemohonAddress: 'Polsek Kebon Jeruk, Jakarta Barat',
     hubunganDenganPasien: 'Penyidik Kepolisian',
+    penanggungJawab: 'Briptu Andi Kurniawan (Polsek Kebon Jeruk)',
+    hubunganPenanggungJawab: 'Penyidik Kepolisian',
     tujuan: 'Visum et Repertum',
-    dokumenDiminta: ['Visum et Repertum (VeR)'],
+    keperluanPermohonan: 'Keperluan penyidikan laporan polisi kasus kecelakaan/penganiayaan IGD',
+    dokumenDiminta: [],
     alurProses: 'Dengan Dokter (DPJP)',
     persyaratan: [
       {
@@ -448,7 +740,7 @@ export const INITIAL_PELEPASAN_INFORMASI: PelepasanInformasiRecord[] = [
       },
       {
         id: 'REQ-VISU-3',
-        label: 'Identitas Korban / Pasien (KTP / KK / Gelang Pasien)',
+        label: 'Identitas Korban / Pasien (KTP) & KTP Pemohon',
         wajib: true,
         checked: true,
         checkedBy: 'Dewi Lestari, A.Md.RMIK',

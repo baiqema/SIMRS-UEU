@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { SirsRl31Row } from '../../data/sirsRl3Data';
-import { SlidersHorizontal, CheckCircle2, AlertTriangle, Info, Eye } from 'lucide-react';
+import { SlidersHorizontal, CheckCircle2, AlertTriangle, Info } from 'lucide-react';
 
 interface BarberJohnsonChartProps {
   rows: SirsRl31Row[];
   periodDays?: number;
+  periodLabel?: string;
 }
 
 interface HoveredElementInfo {
@@ -20,7 +21,8 @@ interface HoveredElementInfo {
 
 export const BarberJohnsonChart: React.FC<BarberJohnsonChartProps> = ({
   rows,
-  periodDays = 30
+  periodDays = 30,
+  periodLabel
 }) => {
   const defaultFocus = rows.find(r => r.no === '77' || r.isTotal) || rows[0];
   const [selectedNo, setSelectedNo] = useState<string>(defaultFocus?.no || '77');
@@ -32,11 +34,10 @@ export const BarberJohnsonChart: React.FC<BarberJohnsonChartProps> = ({
   const [simTT, setSimTT] = useState<number>(28);
   const [simPeriod, setSimPeriod] = useState<number>(periodDays);
 
-  // Layer visibility checkboxes & hovered/pinned element inspection
-  const [showActiveLines, setShowActiveLines] = useState(true);
-  const [showRefLines, setShowRefLines] = useState(true);
-  const [showEfficiencyArea, setShowEfficiencyArea] = useState(true);
-  const [showOtherUnits, setShowOtherUnits] = useState(true);
+  useEffect(() => {
+    setSimPeriod(periodDays);
+  }, [periodDays]);
+
   const [hoveredInfo, setHoveredInfo] = useState<HoveredElementInfo | null>(null);
   const [pinnedId, setPinnedId] = useState<string | null>(null);
 
@@ -449,6 +450,7 @@ export const BarberJohnsonChart: React.FC<BarberJohnsonChartProps> = ({
         <div>
           <h3 className="text-sm sm:text-base font-bold text-slate-900">
             Grafik Barber-Johnson — Efisiensi Pengelolaan Tempat Tidur (RL 3.1)
+            {periodLabel ? <span className="ml-2 text-xs font-semibold text-blue-700">({periodLabel})</span> : null}
           </h3>
           <p className="text-xs text-slate-600 mt-0.5">
             Arahkan kursor ke garis, area, atau titik pada grafik untuk melihat keterangan detailnya, atau cek daftar warna di samping.
@@ -498,54 +500,6 @@ export const BarberJohnsonChart: React.FC<BarberJohnsonChartProps> = ({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* SVG Barber-Johnson Canvas */}
         <div className="xl:col-span-7 bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-2xs space-y-3">
-          {/* Layer Checkboxes Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100 text-[11px]">
-            <span className="font-bold text-slate-700 flex items-center gap-1">
-              <Eye className="w-3.5 h-3.5 text-blue-600" />
-              <span>Cek Tampilan Lapisan Grafik:</span>
-            </span>
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={showActiveLines}
-                  onChange={e => setShowActiveLines(e.target.checked)}
-                  className="rounded border-slate-300 text-blue-600"
-                />
-                <span>4 Garis Parameter</span>
-              </label>
-              <label className="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={showEfficiencyArea}
-                  onChange={e => setShowEfficiencyArea(e.target.checked)}
-                  className="rounded border-slate-300 text-emerald-600"
-                />
-                <span>Daerah Efisiensi</span>
-              </label>
-              <label className="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={showRefLines}
-                  onChange={e => setShowRefLines(e.target.checked)}
-                  className="rounded border-slate-300 text-slate-600"
-                />
-                <span>Garis Batas</span>
-              </label>
-              {!simMode && (
-                <label className="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={showOtherUnits}
-                    onChange={e => setShowOtherUnits(e.target.checked)}
-                    className="rounded border-slate-300 text-slate-600"
-                  />
-                  <span>Titik Unit Lain</span>
-                </label>
-              )}
-            </div>
-          </div>
-
           <svg
             viewBox={`0 0 ${svgW} ${svgH}`}
             className="w-full h-auto select-none font-sans"
@@ -611,48 +565,45 @@ export const BarberJohnsonChart: React.FC<BarberJohnsonChartProps> = ({
             ))}
 
             {/* Shaded Daerah Efisiensi Ideal */}
-            {showEfficiencyArea && (
-              <g
-                className="cursor-pointer"
-                onMouseEnter={() => setHoveredInfo(elementCatalog['efficiency-zone'])}
-                onMouseLeave={() => setHoveredInfo(null)}
-                onClick={() => setPinnedId(prev => (prev === 'efficiency-zone' ? null : 'efficiency-zone'))}
+            <g
+              className="cursor-pointer"
+              onMouseEnter={() => setHoveredInfo(elementCatalog['efficiency-zone'])}
+              onMouseLeave={() => setHoveredInfo(null)}
+              onClick={() => setPinnedId(prev => (prev === 'efficiency-zone' ? null : 'efficiency-zone'))}
+            >
+              <polygon
+                points={efficiencyPolygonPoints}
+                fill={isHighlighted('efficiency-zone') ? 'rgba(16, 185, 129, 0.30)' : 'rgba(16, 185, 129, 0.16)'}
+                stroke="#059669"
+                strokeWidth={isHighlighted('efficiency-zone') ? '2.5' : '1.75'}
+              />
+              <text
+                x={toSvgX(2.05)}
+                y={toSvgY(6.3)}
+                textAnchor="middle"
+                fontSize="10"
+                fontWeight="700"
+                fill="#065f46"
+                pointerEvents="none"
               >
-                <polygon
-                  points={efficiencyPolygonPoints}
-                  fill={isHighlighted('efficiency-zone') ? 'rgba(16, 185, 129, 0.30)' : 'rgba(16, 185, 129, 0.16)'}
-                  stroke="#059669"
-                  strokeWidth={isHighlighted('efficiency-zone') ? '2.5' : '1.75'}
-                />
-                <text
-                  x={toSvgX(2.05)}
-                  y={toSvgY(6.3)}
-                  textAnchor="middle"
-                  fontSize="10"
-                  fontWeight="700"
-                  fill="#065f46"
-                  pointerEvents="none"
-                >
-                  DAERAH
-                </text>
-                <text
-                  x={toSvgX(2.05)}
-                  y={toSvgY(5.3)}
-                  textAnchor="middle"
-                  fontSize="10"
-                  fontWeight="700"
-                  fill="#065f46"
-                  pointerEvents="none"
-                >
-                  EFISIENSI
-                </text>
-              </g>
-            )}
+                DAERAH
+              </text>
+              <text
+                x={toSvgX(2.05)}
+                y={toSvgY(5.3)}
+                textAnchor="middle"
+                fontSize="10"
+                fontWeight="700"
+                fill="#065f46"
+                pointerEvents="none"
+              >
+                EFISIENSI
+              </text>
+            </g>
 
             {/* Reference Boundary Lines */}
-            {showRefLines && (
-              <>
-                {/* TOI = 1 */}
+            <>
+              {/* TOI = 1 */}
                 <g
                   className="cursor-pointer"
                   onMouseEnter={() => setHoveredInfo(elementCatalog['ref-toi-1'])}
@@ -856,12 +807,10 @@ export const BarberJohnsonChart: React.FC<BarberJohnsonChartProps> = ({
                   </g>
                 )}
               </>
-            )}
 
             {/* ACTIVE POINT: 4 Intersecting Parameter Lines */}
-            {showActiveLines && (
-              <>
-                {/* 1. Active BOR Ray */}
+            <>
+              {/* 1. Active BOR Ray */}
                 <g
                   className="cursor-pointer"
                   onMouseEnter={() => setHoveredInfo(elementCatalog['active-bor'])}
@@ -963,10 +912,9 @@ export const BarberJohnsonChart: React.FC<BarberJohnsonChartProps> = ({
                   />
                 </g>
               </>
-            )}
 
             {/* Other service markers */}
-            {!simMode && showOtherUnits &&
+            {!simMode &&
               rows
                 .filter(r => r.no !== activeRow.no)
                 .map(r => {

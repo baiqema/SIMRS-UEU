@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import {
   User, Role, RoleId, Patient, Registration, GeneralConsent, MedicalRecord,
-  CPPT, InformedConsent, Coding, Claim, Billing, PharmacyRecord, LabRecord,
+  CPPT, CPPTMedicineInstruction, InformedConsent, Coding, Claim, Billing, PharmacyRecord, LabRecord,
   RadiologyRecord, Bed, AuditEntry, DokumenBerkas, AsuhanKeperawatan,
   ResumeMedis, ResumeMedisStatus, PelepasanInformasiRecord,
   MasterRuangan, MasterBed, MasterDokter, MasterPoli, DoctorPoliMapping, SimClass
@@ -14,7 +14,10 @@ import {
   INITIAL_AUDIT_TRAIL, INITIAL_ICD10, INITIAL_ICD9CM,
   INITIAL_DOKUMEN_BERKAS, INITIAL_RESUME_MEDIS, INITIAL_CLASSES
 } from '../data/mockData';
-import { INITIAL_PELEPASAN_INFORMASI } from '../data/pelepasanInformasiData';
+import {
+  INITIAL_PELEPASAN_INFORMASI,
+  applyAutoRejectExpiredPelepasan
+} from '../data/pelepasanInformasiData';
 import {
   INITIAL_MASTER_RUANGAN, INITIAL_MASTER_POLI, INITIAL_MASTER_DOKTER,
   INITIAL_DOCTOR_POLI_MAPPINGS, INITIAL_MASTER_BEDS
@@ -88,6 +91,7 @@ interface AppContextType {
   updateMedicalRecord: (mrId: string, updates: Partial<MedicalRecord>) => void;
   addCPPT: (cpptData: {
     mrId: string;
+    regId?: string;
     date: string;
     time: string;
     subjective: string;
@@ -98,7 +102,15 @@ interface AppContextType {
     staffName?: string;
     unit?: string;
     verified?: boolean;
+    vitalSigns?: CPPT['vitalSigns'];
+    instructionPPA?: string;
+    medicines?: CPPTMedicineInstruction[];
+    implementation?: string;
+    criticalValue?: string;
+    formatType?: 'SOAP' | 'SBAR' | 'ADIME';
   }) => CPPT;
+  addPharmacy: (data: Omit<PharmacyRecord, 'id'>) => PharmacyRecord;
+  updatePharmacy: (id: string, updates: Partial<PharmacyRecord>) => void;
   addInformedConsent: (icData: { cpptId: string; action: string; risk: string; complication: string }) => InformedConsent;
   updateInformedConsent: (id: string, updates: Partial<InformedConsent>) => void;
   addCoding: (codData: {
@@ -397,7 +409,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return saved ? JSON.parse(saved) : INITIAL_BILLING;
   });
 
-  const [pharmacy, setPharmacy] = useState<PharmacyRecord[]>(INITIAL_PHARMACY);
+  const [pharmacy, setPharmacy] = useState<PharmacyRecord[]>(() => {
+    try {
+      const saved = localStorage.getItem('simrs_pharmacy');
+      return saved ? JSON.parse(saved) : INITIAL_PHARMACY;
+    } catch {
+      return INITIAL_PHARMACY;
+    }
+  });
   const [lab, setLab] = useState<LabRecord[]>(INITIAL_LAB);
   const [radiology, setRadiology] = useState<RadiologyRecord[]>(INITIAL_RADIOLOGY);
   const [beds, setBeds] = useSlice<Bed>('beds', () => {
@@ -427,7 +446,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [pelepasanInformasi, setPelepasanInformasi] = useSlice<PelepasanInformasiRecord>('pelepasanInformasi', () => {
     const saved = localStorage.getItem('simrs_pelepasan_informasi');
-    return saved ? JSON.parse(saved) : INITIAL_PELEPASAN_INFORMASI;
+    const parsed = saved ? JSON.parse(saved) : INITIAL_PELEPASAN_INFORMASI;
+    return applyAutoRejectExpiredPelepasan(parsed).updated;
   });
 
   // MASTER DATA SIMRS (SUPERADMIN R01)
@@ -473,10 +493,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => { if (backendMode === 'local') localStorage.setItem('simrs_roles', JSON.stringify(roles)); }, [backendMode, roles]);
   useEffect(() => { if (backendMode === 'local') localStorage.setItem('simrs_auditTrail', JSON.stringify(auditTrail)); }, [backendMode, auditTrail]);
   useEffect(() => {
+    try {
+      localStorage.setItem('simrs_pharmacy', JSON.stringify(pharmacy));
+    } catch {
+      /* ignore storage quota error */
+    }
+  }, [pharmacy]);
+  useEffect(() => {
     if (backendMode !== 'local') return;
     if (user) localStorage.setItem('simrs_current_user', JSON.stringify(user));
     else localStorage.removeItem('simrs_current_user');
   }, [backendMode, user]);
+
+  // Auto-reject Pelepasan Informasi yang melewati batas waktu 7x24 jam (168 jam)
+  useEffect(() => {
+    const runSweep = () => {
+      setPelepasanInformasi(prev => {
+        const { updated, expiredCount } = applyAutoRejectExpiredPelepasan(prev);
+        return expiredCount > 0 ? updated : prev;
+      });
+    };
+    runSweep();
+    const timer = setInterval(runSweep, 60 * 1000);
+    return () => clearInterval(timer);
+  }, [setPelepasanInformasi]);
 
   const audit = (
     action: AuditEntry['action'],
@@ -1035,6 +1075,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addCPPT = (cpptData: {
     mrId: string;
+    regId?: string;
     date: string;
     time: string;
     subjective: string;
@@ -1045,11 +1086,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     staffName?: string;
     unit?: string;
     verified?: boolean;
+    vitalSigns?: CPPT['vitalSigns'];
+    instructionPPA?: string;
+    medicines?: CPPTMedicineInstruction[];
+    implementation?: string;
+    criticalValue?: string;
+    formatType?: 'SOAP' | 'SBAR' | 'ADIME';
   }) => {
     const defaultProf = user?.roleId === 'R05' ? 'Dokter' : user?.roleId === 'R06' ? 'Perawat' : 'Tenaga Kesehatan';
+    const linkedMr = getMR(cpptData.mrId);
     const newCPPT: CPPT = {
       id: genId('CPPT'),
       mrId: cpptData.mrId,
+      regId: cpptData.regId || linkedMr?.regId,
       date: cpptData.date,
       time: cpptData.time,
       subjective: cpptData.subjective,
@@ -1061,11 +1110,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       profession: cpptData.profession || defaultProf,
       staffName: cpptData.staffName || user?.name || 'Petugas Medis',
       unit: cpptData.unit || 'Poliklinik / Rawat Inap',
-      verified: cpptData.verified ?? true
+      verified: cpptData.verified ?? true,
+      vitalSigns: cpptData.vitalSigns,
+      instructionPPA: cpptData.instructionPPA,
+      medicines: cpptData.medicines,
+      implementation: cpptData.implementation,
+      criticalValue: cpptData.criticalValue,
+      formatType: cpptData.formatType,
     };
     setCppt(prev => [newCPPT, ...prev]);
     audit('CREATE', 'CPPT', newCPPT.id, { field_name: 'assessment', new_value: cpptData.assessment });
     return newCPPT;
+  };
+
+  const addPharmacy = (data: Omit<PharmacyRecord, 'id'>): PharmacyRecord => {
+    const newRecord: PharmacyRecord = {
+      ...data,
+      id: genId('RESEP'),
+    };
+    setPharmacy(prev => [newRecord, ...prev]);
+    audit('CREATE', 'Farmasi', newRecord.id, {
+      field_name: 'regId',
+      new_value: `${newRecord.regId} (${newRecord.items.length} obat)`,
+    });
+    return newRecord;
+  };
+
+  const updatePharmacy = (id: string, updates: Partial<PharmacyRecord>) => {
+    setPharmacy(prev => prev.map(item => (item.id === id ? { ...item, ...updates } : item)));
+    audit('UPDATE', 'Farmasi', id, {
+      field_name: 'status',
+      new_value: updates.status || 'Diperbarui',
+    });
   };
 
   const addInformedConsent = (icData: { cpptId: string; action: string; risk: string; complication: string }) => {
@@ -2276,6 +2352,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addMedicalRecord,
         updateMedicalRecord,
         addCPPT,
+        addPharmacy,
+        updatePharmacy,
         addInformedConsent,
         updateInformedConsent,
         addResumeMedis,

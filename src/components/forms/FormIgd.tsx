@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Patient, Registration, User as UserType } from '../../types';
+import { Patient, Registration, User as UserType, ExaminationSavePayload } from '../../types';
 import {
   LembarIdentitasSection,
   CaraPembayaranSection,
@@ -55,7 +55,7 @@ interface FormIgdProps {
   patient: Patient;
   registration?: Registration;
   user?: UserType | null;
-  onSaveSuccess?: () => void;
+  onSaveSuccess?: (payload?: ExaminationSavePayload) => void;
   isReadOnly?: boolean;
 }
 
@@ -294,6 +294,11 @@ export const FormIgd: React.FC<FormIgdProps> = ({
       return;
     }
 
+    const medsPlan = obatList
+      .filter(o => o.nama.trim())
+      .map(o => `${o.nama} ${o.dosis} (${o.waktu})`.trim())
+      .join(', ');
+
     Swal.fire({
       icon: 'success',
       title: isFinal ? 'Formulir Asuhan Keperawatan IGD Terverifikasi!' : 'Draft Asuhan Keperawatan IGD Tersimpan',
@@ -309,7 +314,17 @@ export const FormIgd: React.FC<FormIgdProps> = ({
       confirmButtonText: 'Tutup',
       confirmButtonColor: '#dc2626'
     });
-    if (onSaveSuccess) onSaveSuccess();
+    if (onSaveSuccess) {
+      onSaveSuccess({
+        diagnosis: icd10 || diagnosisMasuk,
+        anamnesis: dataFokusSubyektif,
+        physicalExam: dataFokusObyektif,
+        plan: medsPlan ? `Terapi IGD: ${medsPlan}` : '',
+        medicines: obatList
+          .filter(o => o.nama.trim())
+          .map(o => ({ name: o.nama, dose: o.dosis, timing: o.waktu }))
+      });
+    }
   };
 
   const formRootRef = useRef<HTMLDivElement>(null);

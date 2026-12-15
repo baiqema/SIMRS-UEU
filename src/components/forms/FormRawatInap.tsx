@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Patient, Registration, User as UserType } from '../../types';
+import { Patient, Registration, User as UserType, ExaminationSavePayload } from '../../types';
 import {
   LembarIdentitasSection,
   CaraPembayaranSection,
@@ -54,7 +54,7 @@ interface FormRawatInapProps {
   patient: Patient;
   registration?: Registration;
   user?: UserType | null;
-  onSaveSuccess?: () => void;
+  onSaveSuccess?: (payload?: ExaminationSavePayload) => void;
   isReadOnly?: boolean;
 }
 
@@ -403,6 +403,11 @@ export const FormRawatInap: React.FC<FormRawatInapProps> = ({
       return;
     }
 
+    const medsPlan = terapiList
+      .filter(t => t.terapiObat.trim())
+      .map(t => `${t.terapiObat} ${t.dosis} (${t.caraPemberian})`.trim())
+      .join(', ');
+
     Swal.fire({
       icon: 'success',
       title: isFinal ? 'Formulir Asesmen Rawat Inap Terverifikasi!' : 'Draft Rawat Inap Tersimpan',
@@ -418,7 +423,17 @@ export const FormRawatInap: React.FC<FormRawatInapProps> = ({
       confirmButtonText: 'Tutup',
       confirmButtonColor: '#0284c7'
     });
-    if (onSaveSuccess) onSaveSuccess();
+    if (onSaveSuccess) {
+      onSaveSuccess({
+        diagnosis: `Rawat Inap (${ruangan})`,
+        anamnesis: `Masuk dari ${dikirimDari}, sumber data ${sumberData}.`,
+        physicalExam: `Keadaan Umum: ${keadaanUmum} (GCS E${gcsE}V${gcsV}M${gcsM})`,
+        plan: medsPlan ? `Terapi Rawat Inap: ${medsPlan}` : '',
+        medicines: terapiList
+          .filter(t => t.terapiObat.trim())
+          .map(t => ({ name: t.terapiObat, dose: t.dosis, timing: t.caraPemberian }))
+      });
+    }
   };
 
   const formRootRef = useRef<HTMLDivElement>(null);

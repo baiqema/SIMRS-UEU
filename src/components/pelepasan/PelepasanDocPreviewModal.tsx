@@ -387,8 +387,8 @@ export const PelepasanDocPreviewModal: React.FC<PelepasanDocPreviewModalProps> =
           </div>
 
           <p className="leading-relaxed">
-            Untuk mengurus, menandatangani persetujuan, dan menerima salinan dokumen medis (
-            <strong>{record?.dokumenDiminta.join(', ') || 'Rekam Medis'}</strong>) untuk keperluan{' '}
+            Untuk mengurus, menandatangani persetujuan, dan menerima salinan informasi medis (
+            <strong>{record?.keperluanPermohonan || record?.tujuan || 'Rekam Medis'}</strong>) untuk tujuan{' '}
             <strong>{record?.tujuan || 'Asuransi'}</strong> di <strong>RS Universitas Esa Unggul Jakarta</strong>{' '}
             (No. Register: <span className="font-mono font-bold">{effNoReg}</span>).
           </p>
@@ -453,9 +453,9 @@ export const PelepasanDocPreviewModal: React.FC<PelepasanDocPreviewModalProps> =
           </div>
 
           <div className="border border-slate-200 rounded-lg p-3 space-y-1.5">
-            <div className="font-bold text-slate-800">Keterangan Dokumen &amp; Dokter Penanggung Jawab (DPJP)</div>
+            <div className="font-bold text-slate-800">Keterangan Klaim &amp; Dokter Penanggung Jawab (DPJP)</div>
             <div><strong>Dokter DPJP:</strong> {record?.doctorName || 'dr. Andika Pratama, Sp.PD'}</div>
-            <div><strong>Dokumen Dimohonkan:</strong> {record?.dokumenDiminta.join(', ') || 'Formulir Medis Asuransi'}</div>
+            <div><strong>Keperluan:</strong> {record?.keperluanPermohonan || record?.tujuan || 'Klaim Medis Asuransi'}</div>
             <div><strong>Catatan Klaim:</strong> {record?.catatanTambahan || 'Pengisian resume medis & formulir klaim rawat inap.'}</div>
           </div>
 

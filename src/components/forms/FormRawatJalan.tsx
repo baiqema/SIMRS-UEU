@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Patient, Registration, User as UserType } from '../../types';
+import { Patient, Registration, User as UserType, ExaminationSavePayload } from '../../types';
 import {
   LembarIdentitasSection,
   CaraPembayaranSection,
@@ -22,7 +22,7 @@ interface FormRawatJalanProps {
   patient: Patient;
   registration?: Registration;
   user?: UserType | null;
-  onSaveSuccess?: () => void;
+  onSaveSuccess?: (payload?: ExaminationSavePayload) => void;
   isReadOnly?: boolean;
 }
 
@@ -161,6 +161,14 @@ export const FormRawatJalan: React.FC<FormRawatJalanProps> = ({
       return;
     }
 
+    const medsPlan = obatList
+      .filter(o => o.nama.trim())
+      .map(o => `${o.nama} ${o.dosis} (${o.waktu})`.trim())
+      .join(', ');
+    const fullPlan = [rencanaRawat, instruksiMedik, medsPlan ? `Terapi Obat: ${medsPlan}` : '']
+      .filter(Boolean)
+      .join('\n');
+
     Swal.fire({
       icon: 'success',
       title: isFinal ? 'Formulir Rawat Jalan Terverifikasi!' : 'Draft Formulir Tersimpan',
@@ -175,7 +183,17 @@ export const FormRawatJalan: React.FC<FormRawatJalanProps> = ({
       confirmButtonText: 'Tutup',
       confirmButtonColor: '#2563eb'
     });
-    if (onSaveSuccess) onSaveSuccess();
+    if (onSaveSuccess) {
+      onSaveSuccess({
+        diagnosis: penunjang.diagnosis,
+        anamnesis: keluhanUtama,
+        physicalExam: `TD: ${vitalSign.sistole}/${vitalSign.diastole} mmHg, Nadi: ${vitalSign.denyutJantung}x/m, RR: ${vitalSign.pernapasan}x/m, Suhu: ${vitalSign.suhuTubuh} C (${tingkatKesadaran})`,
+        plan: fullPlan,
+        medicines: obatList
+          .filter(o => o.nama.trim())
+          .map(o => ({ name: o.nama, dose: o.dosis, timing: o.waktu }))
+      });
+    }
   };
 
   const formRootRef = useRef<HTMLDivElement>(null);

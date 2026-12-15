@@ -273,6 +273,13 @@ export const SuratPelepasanInformasiModal: React.FC<SuratPelepasanInformasiModal
                             <td className="py-0.5 font-semibold">: {record.hubunganDenganPasien}</td>
                           </tr>
                           <tr>
+                            <td className="py-0.5 text-slate-600">Penanggung Jwb</td>
+                            <td className="py-0.5 font-semibold">
+                              : {record.penanggungJawab || record.pemohonName}
+                              {record.hubunganPenanggungJawab ? ` (${record.hubunganPenanggungJawab})` : ''}
+                            </td>
+                          </tr>
+                          <tr>
                             <td className="py-0.5 text-slate-600 align-top">Alamat</td>
                             <td className="py-0.5">: {record.pemohonAddress || '-'}</td>
                           </tr>
@@ -301,6 +308,12 @@ export const SuratPelepasanInformasiModal: React.FC<SuratPelepasanInformasiModal
                               {record.tujuan === 'Lainnya' && record.tujuanLainnya ? ` (${record.tujuanLainnya})` : ''}
                             </td>
                           </tr>
+                          {record.keperluanPermohonan && (
+                            <tr>
+                              <td className="py-0.5 text-slate-600 align-top">Keperluan</td>
+                              <td className="py-0.5">: {record.keperluanPermohonan}</td>
+                            </tr>
+                          )}
                           <tr>
                             <td className="py-0.5 text-slate-600">Alur Layanan</td>
                             <td className="py-0.5">: {record.alurProses}</td>
@@ -320,16 +333,10 @@ export const SuratPelepasanInformasiModal: React.FC<SuratPelepasanInformasiModal
                     </div>
                   )}
 
-                  {/* Dokumen yang Diminta & Verifikasi Persyaratan */}
+                  {/* Verifikasi Persyaratan */}
                   <div className="border border-slate-400 rounded-md p-2.5 space-y-1.5">
                     <div className="text-[10.5px] font-bold uppercase tracking-wide text-slate-800 border-b border-slate-300 pb-1">
-                      III. Rincian Informasi Medis yang Diminta &amp; Kelengkapan Persyaratan
-                    </div>
-                    <div className="text-[10.5px]">
-                      <span className="font-semibold text-slate-700">Dokumen yang dimohonkan: </span>
-                      <span className="font-bold text-slate-900">
-                        {record.dokumenDiminta.length > 0 ? record.dokumenDiminta.join(', ') : '-'}
-                      </span>
+                      III. Kelengkapan Persyaratan &amp; Verifikasi Administrasi
                     </div>
                     <table className="w-full border-collapse text-[10.5px]">
                       <thead>

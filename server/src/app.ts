@@ -123,6 +123,268 @@ export function createApp(opts: AppOptions) {
     res.json({ token, profile, classes });
   }));
 
+  // ---- Public Self-Submission Portal (No login required for patients/pemohon) ----
+
+  api.get('/public/pelepasan/:token', h(async (req, res) => {
+    const token = String(req.params.token ?? '').trim();
+    if (!token || token.length > 100 || token.toUpperCase() === 'BARU') {
+      throw new HttpError(404, 'Token pengajuan tidak ditemukan');
+    }
+    const classId = typeof req.query.classId === 'string' && UUID.test(req.query.classId) ? req.query.classId : null;
+    const found = await asOwner(db, async tx => {
+      const q = classId
+        ? await tx.query(
+            `select p.class_id, p.data from public.pelepasan_informasi p
+             where p.class_id = $1::uuid and p.data->>'uploadToken' = $2 limit 1`,
+            [classId, token]
+          )
+        : await tx.query(
+            `select p.class_id, p.data from public.pelepasan_informasi p
+             join public.classes c on c.id = p.class_id
+             where not c.is_template and p.data->>'uploadToken' = $1
+             order by p.created_at desc limit 1`,
+            [token]
+          );
+      return q.rows[0] ?? null;
+    });
+    if (!found) throw new HttpError(404, 'Token pengajuan tidak ditemukan');
+
+    const d = (found.data ?? {}) as Record<string, unknown>;
+    if (!d.pemohonSubmittedAt) {
+      res.json({
+        classId: found.class_id,
+        record: {
+          id: d.id,
+          noRegister: d.noRegister,
+          uploadToken: d.uploadToken,
+          gformUrl: d.gformUrl ?? null,
+          statusPengajuan: d.statusPengajuan ?? 'Menunggu Verifikasi',
+          currentStage: d.currentStage ?? 'Pengajuan Masuk',
+          pemohonSubmittedAt: null,
+          persyaratan: [],
+        },
+      });
+      return;
+    }
+    res.json({ classId: found.class_id, record: d });
+  }));
+
+  api.post('/public/pelepasan', h(async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const requestedClassId = typeof body.classId === 'string' && UUID.test(body.classId) ? body.classId : null;
+    const uploadToken = typeof body.uploadToken === 'string' ? body.uploadToken.trim() : '';
+
+    // Allow partial file/gform update when already submitted for an existing uploadToken
+    const actionType = body.action === 'updateFiles' || body.action === 'updateGform' ? body.action : 'submit';
+
+    const saved = await asOwner(db, async tx => {
+      let targetClassId = requestedClassId;
+      if (targetClassId) {
+        const { rows } = await tx.query(
+          'select id from public.classes where id = $1::uuid and not is_template limit 1',
+          [targetClassId]
+        );
+        if (rows.length === 0) targetClassId = null;
+      }
+      if (!targetClassId) {
+        const { rows } = await tx.query(
+          'select id from public.classes where not is_template order by created_at asc limit 1'
+        );
+        if (rows.length === 0) throw new HttpError(400, 'Kelas SIMRS belum tersedia');
+        targetClassId = rows[0].id as string;
+      }
+
+      const existingRow = uploadToken && uploadToken.toUpperCase() !== 'BARU'
+        ? (await tx.query(
+            `select class_id, id, data from public.pelepasan_informasi
+             where class_id = $1::uuid and data->>'uploadToken' = $2 limit 1`,
+            [targetClassId, uploadToken]
+          )).rows[0] ?? null
+        : null;
+
+      const nowIso = new Date().toISOString();
+
+      if (existingRow && (actionType === 'updateFiles' || actionType === 'updateGform')) {
+        const prev = (existingRow.data ?? {}) as Record<string, unknown>;
+        const logs = Array.isArray(prev.trackingLogs) ? [...prev.trackingLogs] : [];
+        if (actionType === 'updateFiles' && Array.isArray(body.persyaratan)) {
+          const uploadedCount = body.persyaratan.filter((i: Record<string, unknown>) => Boolean(i?.fileName)).length;
+          logs.push({
+            id: `TRK-${Date.now()}`,
+            stage: prev.currentStage ?? 'Pengajuan Masuk',
+            timestamp: nowIso,
+            actor: `${String(prev.pemohonName ?? 'Pemohon')} (Portal Publik)`,
+            notes: `Mengunggah berkas lewat Link Publik (${uploadedCount}/${body.persyaratan.length} file)`,
+          });
+        } else if (actionType === 'updateGform') {
+          logs.push({
+            id: `TRK-${Date.now()}`,
+            stage: prev.currentStage ?? 'Pengajuan Masuk',
+            timestamp: nowIso,
+            actor: `${String(prev.pemohonName ?? 'Pemohon')} (Portal Publik)`,
+            notes: body.gformSubmissionLink
+              ? `Melampirkan tautan Google Form / Drive: ${String(body.gformSubmissionLink)}`
+              : 'Memperbarui tautan Google Form',
+          });
+        }
+        const nextData = {
+          ...prev,
+          ...(actionType === 'updateFiles' && Array.isArray(body.persyaratan) ? { persyaratan: body.persyaratan } : {}),
+          ...(actionType === 'updateGform'
+            ? { gformSubmissionLink: typeof body.gformSubmissionLink === 'string' ? body.gformSubmissionLink : undefined }
+            : {}),
+          trackingLogs: logs,
+          updatedAt: nowIso,
+        };
+        await tx.query(
+          'update public.pelepasan_informasi set data = $3::jsonb where class_id = $1::uuid and id = $2',
+          [existingRow.class_id, existingRow.id, JSON.stringify(nextData)]
+        );
+        return nextData;
+      }
+
+      const pemohonName = String(body.pemohonName ?? '').trim();
+      const pemohonDob = String(body.pemohonDob ?? '').trim();
+      const pemohonPhone = String(body.pemohonPhone ?? '').trim();
+      const pemohonAddress = String(body.pemohonAddress ?? '').trim();
+      const hubunganDenganPasien = String(body.hubunganDenganPasien ?? '').trim();
+      const patientName = String(body.patientName ?? '').trim();
+      const patientNoRM = String(body.patientNoRM ?? '-').trim() || '-';
+      const patientDob = typeof body.patientDob === 'string' && body.patientDob.trim() ? body.patientDob.trim() : undefined;
+      const isPasienAnak = Boolean(body.isPasienAnak);
+      const penanggungJawab = String(body.penanggungJawab ?? '').trim();
+      const hubunganPenanggungJawab = String(body.hubunganPenanggungJawab ?? '').trim();
+      const tujuan = String(body.tujuan ?? '').trim();
+      const tujuanLainnya = typeof body.tujuanLainnya === 'string' ? body.tujuanLainnya.trim() : undefined;
+      const keperluanPermohonan = String(body.keperluanPermohonan ?? '').trim();
+
+      if (!pemohonName || !pemohonPhone || !pemohonAddress || !hubunganDenganPasien || !patientName || !penanggungJawab || !tujuan || !keperluanPermohonan) {
+        throw new HttpError(400, 'Identitas pemohon, penanggung jawab, pasien, dan tujuan wajib diisi');
+      }
+
+      const dokumenDiminta = Array.isArray(body.dokumenDiminta) ? body.dokumenDiminta : [];
+      const persyaratan = Array.isArray(body.persyaratan) ? body.persyaratan : [];
+      const alurProses = typeof body.alurProses === 'string' ? body.alurProses : 'Dengan Dokter (DPJP)';
+      const durasiTargetMenit = typeof body.durasiTargetMenit === 'number' ? body.durasiTargetMenit : 1440;
+      const gformSubmissionLink = typeof body.gformSubmissionLink === 'string' && body.gformSubmissionLink.trim()
+        ? body.gformSubmissionLink.trim()
+        : undefined;
+      const uploadedCount = persyaratan.filter((i: Record<string, unknown>) => Boolean(i?.fileName)).length;
+
+      if (existingRow) {
+        const prev = (existingRow.data ?? {}) as Record<string, unknown>;
+        const prevLogs = Array.isArray(prev.trackingLogs) ? prev.trackingLogs : [];
+        const nextData = {
+          ...prev,
+          patientName,
+          patientNoRM,
+          patientDob,
+          isPasienAnak,
+          pemohonName,
+          pemohonDob,
+          pemohonPhone,
+          pemohonAddress,
+          hubunganDenganPasien,
+          penanggungJawab,
+          hubunganPenanggungJawab,
+          tujuan,
+          tujuanLainnya: tujuan === 'Lainnya' ? tujuanLainnya : undefined,
+          keperluanPermohonan,
+          dokumenDiminta,
+          alurProses,
+          durasiTargetMenit,
+          persyaratan,
+          gformSubmissionLink: gformSubmissionLink ?? prev.gformSubmissionLink,
+          pemohonSubmittedAt: nowIso,
+          trackingLogs: [
+            ...prevLogs,
+            {
+              id: `TRK-${Date.now()}`,
+              stage: prev.currentStage ?? 'Pengajuan Masuk',
+              timestamp: nowIso,
+              actor: `${pemohonName} (Portal Mandiri Publik)`,
+              notes: `Pemohon mengisi identitas, penanggung jawab (${penanggungJawab}), tujuan ${tujuan}, dan mengunggah ${uploadedCount}/${persyaratan.length} berkas`,
+            },
+          ],
+          updatedAt: nowIso,
+        };
+        await tx.query(
+          'update public.pelepasan_informasi set data = $3::jsonb where class_id = $1::uuid and id = $2',
+          [existingRow.class_id, existingRow.id, JSON.stringify(nextData)]
+        );
+        return nextData;
+      }
+
+      // Create brand-new register entry
+      const year = new Date().getFullYear();
+      const { rows: existingRows } = await tx.query(
+        'select data->>\'noRegister\' as no_reg from public.pelepasan_informasi where class_id = $1::uuid',
+        [targetClassId]
+      );
+      const maxSeq = existingRows.reduce((m, r) => {
+        const match = String(r.no_reg ?? '').match(/(\d+)$/);
+        return match ? Math.max(m, parseInt(match[1], 10)) : m;
+      }, 0);
+      const noRegister = `PI-${year}-${String(maxSeq + 1).padStart(4, '0')}`;
+      const newToken =
+        uploadToken && uploadToken.toUpperCase() !== 'BARU'
+          ? uploadToken
+          : `UP-${noRegister.replace(/[^A-Z0-9]/gi, '')}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+      const newId = `PI${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).substring(2, 5).toUpperCase()}`;
+      const todayStr = nowIso.split('T')[0];
+      const nowTimeStr = nowIso.substring(11, 16);
+
+      const newData = {
+        id: newId,
+        noRegister,
+        tanggalPengajuan: todayStr,
+        jamPengajuan: nowTimeStr,
+        patientNoRM,
+        patientName,
+        patientDob,
+        isPasienAnak,
+        pemohonName,
+        pemohonDob,
+        pemohonPhone,
+        pemohonAddress,
+        hubunganDenganPasien,
+        penanggungJawab,
+        hubunganPenanggungJawab,
+        tujuan,
+        tujuanLainnya: tujuan === 'Lainnya' ? tujuanLainnya : undefined,
+        keperluanPermohonan,
+        dokumenDiminta,
+        alurProses,
+        persyaratan,
+        uploadToken: newToken,
+        gformSubmissionLink,
+        pemohonSubmittedAt: nowIso,
+        statusPengajuan: 'Menunggu Verifikasi',
+        currentStage: 'Pengajuan Masuk',
+        durasiTargetMenit,
+        trackingLogs: [
+          {
+            id: `TRK-${Date.now()}`,
+            stage: 'Pengajuan Masuk',
+            timestamp: nowIso,
+            actor: `${pemohonName} (Portal Mandiri Publik)`,
+            notes: `Pengajuan mandiri publik (${tujuan}) dengan Penanggung Jawab: ${penanggungJawab} (${uploadedCount}/${persyaratan.length} berkas diunggah)`,
+          },
+        ],
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      await tx.query(
+        'insert into public.pelepasan_informasi (class_id, id, data) values ($1::uuid, $2, $3::jsonb)',
+        [targetClassId, newId, JSON.stringify(newData)]
+      );
+      return newData;
+    });
+
+    res.json({ record: saved });
+  }));
+
   // Everything below needs a valid token.
   api.use((req, _res, next) => {
     const m = /^Bearer (.+)$/.exec(req.headers.authorization ?? '');

@@ -417,13 +417,26 @@ export const INITIAL_MEDICAL_RECORDS: MedicalRecord[] = [
   {
     id: 'MR003',
     regId: 'REG003',
-    noRM: '000003',
+    noRM: '000005',
     anamnesis: 'Kontrol rutin penyakit jantung, mengeluh cepat lelah jika beraktivitas berat.',
     physicalExam: 'TD: 130/80 mmHg, Nadi: 76 x/m, RR: 18 x/m, Suhu: 36.5 C. Murmur (-), Gallop (-).',
     diagnosis: 'I25.1 - Penyakit Jantung Iskemik',
+    plan: 'Clopidogrel 75 mg 1x1 tab PO, Bisoprolol 2.5 mg 1x1 tab PO pagi, Atorvastatin 20 mg 1x1 tab PO malam.',
     diagnosisStatus: 'Verified',
     doctorId: 'U002',
     date: '2026-08-30'
+  },
+  {
+    id: 'MR005',
+    regId: 'REG005',
+    noRM: '000004',
+    anamnesis: 'Demam sejak 2 hari disertai batuk berdahak dan BAB cair 3x/hari.',
+    physicalExam: 'KU: Sedang, CM. Nadi: 104 x/m, RR: 24 x/m, Suhu: 38.2 C, SpO2: 98%. Turgor kulit baik.',
+    diagnosis: 'J06.9 - Infeksi Saluran Pernapasan Atas',
+    plan: 'Paracetamol 500 mg 3x1 tab k/p demam, Ambroxol 30 mg 3x1 tab pc, Zinc Sulfate 20 mg 1x1 tab.',
+    diagnosisStatus: 'Verified',
+    doctorId: 'U002',
+    date: getTodayDateStr()
   },
   {
     id: 'MR006',
@@ -607,8 +620,40 @@ export const INITIAL_BILLING: Billing[] = [
 ];
 
 export const INITIAL_PHARMACY: PharmacyRecord[] = [
-  { id: 'PH001', regId: 'REG001', items: [{ drug: 'Amlodipin 5mg', qty: 30, dose: '1x1', status: 'Dispensed' }, { drug: 'Captopril 12.5mg', qty: 60, dose: '2x1', status: 'Dispensed' }], pharmacist: 'U011', date: '2026-03-10', status: 'Completed' },
-  { id: 'PH002', regId: 'REG002', items: [{ drug: 'NTG Sublingual 0.5mg', qty: 10, dose: 'PRN', status: 'Dispensed' }, { drug: 'Clopidogrel 75mg', qty: 30, dose: '1x1', status: 'Dispensed' }], pharmacist: 'U011', date: '2026-03-10', status: 'Completed' },
+  {
+    id: 'PH001',
+    regId: 'REG006',
+    items: [
+      { kfaCode: '92000102', drug: 'Amlodipine 10 mg Tablet', qty: 30, dose: '1x1 tab PO malam', status: 'Dispensed' },
+      { kfaCode: '92000142', drug: 'Atorvastatin 20 mg Tablet', qty: 30, dose: '1x1 tab PO malam', status: 'Dispensed' }
+    ],
+    pharmacist: 'U011',
+    date: '2026-09-11',
+    status: 'Selesai'
+  },
+  {
+    id: 'PH002',
+    regId: 'REG007',
+    items: [
+      { kfaCode: '92000125', drug: 'Clopidogrel 75 mg Tablet', qty: 30, dose: '1x1 tab PO', status: 'Siap Diambil' },
+      { kfaCode: '92000118', drug: 'Bisoprolol Fumarate 2.5 mg Tablet', qty: 30, dose: '1x1 tab PO pagi', status: 'Siap Diambil' }
+    ],
+    pharmacist: 'U011',
+    date: '2026-09-11',
+    status: 'Siap Ambil Obat'
+  },
+  {
+    id: 'PH003',
+    regId: 'REG005',
+    items: [
+      { kfaCode: '92000201', drug: 'Paracetamol 500 mg Tablet', qty: 10, dose: '3x1 tab k/p demam', status: 'Diracik' },
+      { kfaCode: '92000601', drug: 'Ambroxol HCl 30 mg Tablet', qty: 10, dose: '3x1 tab pc', status: 'Diracik' },
+      { kfaCode: '92000905', drug: 'Zinc Sulfate 20 mg Tablet Dispersibel', qty: 10, dose: '1x1 tab', status: 'Diracik' }
+    ],
+    pharmacist: 'U011',
+    date: getTodayDateStr(),
+    status: 'Sedang Diracik'
+  }
 ];
 
 export const INITIAL_LAB: LabRecord[] = [

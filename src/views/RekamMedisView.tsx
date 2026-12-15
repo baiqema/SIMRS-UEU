@@ -9,7 +9,8 @@ import { AsuhanKeperawatanIgdModal } from '../components/AsuhanKeperawatanIgdMod
 import { DaftarKunjunganPemeriksaan } from '../components/pemeriksaan/DaftarKunjunganPemeriksaan';
 import { ReadOnlyBanner } from '../components/ReadOnlyBanner';
 import { EXTENDED_ICD10, EXTENDED_ICD9CM, ExtendedICD10, ExtendedICD9CM } from '../data/icdDatabase';
-import { DigitalSignaturePad } from '../components/DigitalSignaturePad';
+import { matchKfaObatByName } from '../data/kfaObatData';
+import { CPPTInputTable } from '../components/CPPTInputTable';
 import Swal from 'sweetalert2';
 import {
   Search, User, FileText, Activity, Clock, ShieldCheck, Stethoscope,
@@ -18,10 +19,10 @@ import {
   Check, FileCheck, ClipboardList, Thermometer, Droplets, ShieldAlert,
   Flame, Utensils, Beaker, Radio, FileDigit, Scissors, Heart, FileSpreadsheet,
   ArrowRight, Download, Printer, Barcode, Lock, Unlock, Sparkles, Tag,
-  Layers, QrCode, BookmarkCheck, XCircle, Info, Edit3, PenTool, RotateCcw,
-  ArrowLeft
+  Layers, QrCode, BookmarkCheck, XCircle, Info, RotateCcw,
+  ArrowLeft, FilePenLine
 } from 'lucide-react';
-import { Patient, Registration, CPPT, MedicalRecord, Coding } from '../types';
+import { Patient, Registration, CPPT, MedicalRecord, Coding, ExaminationSavePayload } from '../types';
 
 // List of all 26 official RME Forms as requested
 const ALL_RME_FORMS = [
@@ -81,8 +82,9 @@ export const RekamMedisView: React.FC = () => {
     return '';
   });
 
-  const [activeTab, setActiveTab] = useState<'identitas' | 'rawatjalan' | 'igd' | 'rawatinap' | 'soap' | 'keperawatan' | 'coding' | 'tracer' | 'formulir' | 'riwayat'>(() => {
-    if (params?.initialTab && params.initialTab !== 'cppt') return params.initialTab as any;
+  const [activeTab, setActiveTab] = useState<'identitas' | 'rawatjalan' | 'igd' | 'rawatinap' | 'cppt' | 'keperawatan' | 'coding' | 'tracer' | 'formulir' | 'riwayat'>(() => {
+    if (params?.initialTab === 'soap') return 'cppt';
+    if (params?.initialTab) return params.initialTab as any;
     return 'identitas';
   });
 
@@ -141,27 +143,13 @@ export const RekamMedisView: React.FC = () => {
   const [isTracerModalOpen, setIsTracerModalOpen] = useState(false);
   const [isAskepModalOpen, setIsAskepModalOpen] = useState(false);
 
-  // Medical Record / SOAP Form State (with Plan & TTD Perawat/Dokter)
-  const [editingMRId, setEditingMRId] = useState<string | null>(null);
-  const [anamnesis, setAnamnesis] = useState('');
-  const [physicalExam, setPhysicalExam] = useState('');
-  const [diagnosis, setDiagnosis] = useState('');
-  const [plan, setPlan] = useState('');
-  const [nurseNotes, setNurseNotes] = useState('');
-  const [systolic, setSystolic] = useState('120');
-  const [diastolic, setDiastolic] = useState('80');
-  const [heartRate, setHeartRate] = useState('80');
-  const [respRate, setRespRate] = useState('20');
-  const [temperature, setTemperature] = useState('36.5');
-  const [spo2, setSpo2] = useState('98');
-
-  // Signatures for Nurse and Doctor
-  const [nurseName, setNurseName] = useState('Ns. Rina Wulandari, S.Kep');
-  const [nurseIdentifier, setNurseIdentifier] = useState('STR: 12.04.5.2.1.20.78912');
-  const [nurseSignature, setNurseSignature] = useState('');
-  const [doctorName, setDoctorName] = useState('dr. Budi Santoso, Sp.PD');
-  const [doctorIdentifier, setDoctorIdentifier] = useState('SIP: 446/1029/DISKES/2023');
-  const [doctorSignature, setDoctorSignature] = useState('');
+  // Vital Signs summary (used in Keperawatan tab)
+  const [systolic] = useState('120');
+  const [diastolic] = useState('80');
+  const [heartRate] = useState('80');
+  const [respRate] = useState('20');
+  const [temperature] = useState('36.5');
+  const [spo2] = useState('98');
 
   // Interactive Large Coding Workspace State
   const [icd10Search, setIcd10Search] = useState('');
@@ -189,7 +177,7 @@ export const RekamMedisView: React.FC = () => {
       setViewMode('pemeriksaan');
     }
     if (params?.initialTab) {
-      setActiveTab(params.initialTab as any);
+      setActiveTab((params.initialTab === 'soap' ? 'cppt' : params.initialTab) as any);
     }
     if (params?.viewMode === 'kunjungan') {
       setViewMode('kunjungan');
@@ -299,188 +287,72 @@ export const RekamMedisView: React.FC = () => {
     missingForms.push('ASKEP', 'RMED', 'DISCHARGE');
   }
 
-  // Auto sync DPJP & Perawat names
-  useEffect(() => {
-    if (activeReg?.dpjp) {
-      const doc = getUser(activeReg.dpjp);
-      if (doc) {
-        setDoctorName(doc.name);
-        setDoctorIdentifier(`SIP: 446/${doc.id}/DISKES/2023`);
+  // Sinkronisasi otomatis hasil pemeriksaan (Asesmen Rawat Jalan / IGD / Rawat Inap) ke Rekam Medis, CPPT & Farmasi
+  const handleAssessmentFormSaved = (payload?: ExaminationSavePayload) => {
+    if (!activeReg) return;
+
+    updateRegistration(activeReg.id, {
+      status: 'Selesai Diperiksa',
+      examinationStatus: 'Selesai Diperiksa'
+    });
+
+    if (payload && selectedPatient) {
+      const today = new Date().toISOString().substring(0, 10);
+      const existing = medicalRecords.find(mr => mr.regId === activeReg.id);
+      let targetMrId = existing?.id;
+
+      if (existing) {
+        updateMedicalRecord(existing.id, {
+          anamnesis: payload.anamnesis || existing.anamnesis,
+          physicalExam: payload.physicalExam || existing.physicalExam,
+          diagnosis: payload.diagnosis || existing.diagnosis,
+          plan: payload.plan || existing.plan,
+          doctorName: user?.name || existing.doctorName
+        });
+      } else {
+        const created = addMedicalRecord({
+          regId: activeReg.id,
+          noRM: selectedPatient.noRM,
+          anamnesis: payload.anamnesis || '-',
+          physicalExam: payload.physicalExam || '-',
+          diagnosis: payload.diagnosis || '-',
+          plan: payload.plan || '-',
+          diagnosisStatus: 'Verified',
+          doctorId: user?.id || 'U002',
+          doctorName: user?.name || 'Dokter DPJP',
+          date: today
+        });
+        targetMrId = created.id;
       }
-    } else if (user?.roleId === 'dokter') {
-      setDoctorName(user.name);
-      setDoctorIdentifier(`SIP: 446/${user.id}/DISKES/2023`);
-    }
-    if (user?.roleId === 'perawat') {
-      setNurseName(user.name);
-      setNurseIdentifier(`STR: 12.04.5.2.1.20.${user.id}`);
-    }
-  }, [activeReg?.dpjp, user]);
 
-  // Handle Start New SOAP
-  const handleStartNewSoap = () => {
-    if (!isEditable) {
-      Swal.fire({
-        icon: 'info',
-        title: 'Akses Terbatas (View-Only)',
-        text: 'Role Koding/Coder hanya dapat melihat data klinis dan tidak diizinkan membuat catatan SOAP baru.',
-        confirmButtonColor: '#2563eb'
-      });
-      return;
-    }
-    setEditingMRId(null);
-    setAnamnesis('');
-    setPhysicalExam('');
-    setDiagnosis('');
-    setPlan('');
-    setNurseNotes('');
-    setSystolic('120');
-    setDiastolic('80');
-    setHeartRate('80');
-    setRespRate('20');
-    setTemperature('36.5');
-    setSpo2('98');
-    setDoctorSignature('');
-    setNurseSignature('');
-    setActiveTab('soap');
-  };
+      if (payload.medicines && payload.medicines.length > 0 && targetMrId) {
+        const cpptMeds = payload.medicines.map((m, idx) => {
+          const matchedKfa = matchKfaObatByName(m.name);
+          return {
+            id: `MED-${Date.now()}-${idx}`,
+            kfaCode: matchedKfa?.kfaCode,
+            drugName: matchedKfa?.namaObat || m.name,
+            qty: 10,
+            signa: [m.dose, m.timing].filter(Boolean).join(' • ') || matchedKfa?.defaultSigna || 'Sesuai anjuran dokter'
+          };
+        });
 
-  // Handle Start Editing Existing SOAP
-  const handleStartEditSoap = (mr: MedicalRecord) => {
-    if (!isEditable) {
-      Swal.fire({
-        icon: 'info',
-        title: 'Akses Terbatas (View-Only)',
-        text: 'Role Koding/Coder hanya dapat melihat data klinis dan tidak diizinkan mengubah catatan SOAP dokter.',
-        confirmButtonColor: '#2563eb'
-      });
-      return;
-    }
-    setEditingMRId(mr.id);
-    setAnamnesis(mr.anamnesis || '');
-    setDiagnosis(mr.diagnosis || '');
-    setPlan(mr.plan || '');
-    setNurseNotes(mr.nurseNotes || '');
-
-    // Extract TTV
-    let remainingExam = mr.physicalExam || '';
-    const tdMatch = remainingExam.match(/TD:\s*(\d+)\/(\d+)\s*mmHg/i);
-    if (tdMatch) {
-      setSystolic(tdMatch[1]);
-      setDiastolic(tdMatch[2]);
-    }
-    const hrMatch = remainingExam.match(/Nadi:\s*(\d+)x\/m/i);
-    if (hrMatch) setHeartRate(hrMatch[1]);
-    const rrMatch = remainingExam.match(/RR:\s*(\d+)x\/m/i);
-    if (rrMatch) setRespRate(rrMatch[1]);
-    const tempMatch = remainingExam.match(/Suhu:\s*([\d.]+) C/i);
-    if (tempMatch) setTemperature(tempMatch[1]);
-    const spo2Match = remainingExam.match(/SpO2:\s*(\d+)%/i);
-    if (spo2Match) setSpo2(spo2Match[1]);
-
-    remainingExam = remainingExam
-      .replace(/TD:.*?mmHg[,\.]\s*/gi, '')
-      .replace(/Nadi:.*?x\/m[,\.]\s*/gi, '')
-      .replace(/RR:.*?x\/m[,\.]\s*/gi, '')
-      .replace(/Suhu:.*?C[,\.]\s*/gi, '')
-      .replace(/SpO2:.*?[%][,\.]\s*/gi, '')
-      .trim();
-
-    setPhysicalExam(remainingExam);
-
-    if (mr.doctorName) setDoctorName(mr.doctorName);
-    if (mr.doctorSignature) setDoctorSignature(mr.doctorSignature);
-    if (mr.nurseName) setNurseName(mr.nurseName);
-    if (mr.nurseSignature) setNurseSignature(mr.nurseSignature);
-
-    setActiveTab('soap');
-  };
-
-  // Handle Medical Record Save
-  const handleSaveMedicalRecord = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isEditable) {
-      Swal.fire({
-        icon: 'warning',
-        title: 'Akses Ditolak (View-Only)',
-        text: 'Role Koding/Coder hanya memiliki izin untuk melihat/menelaah data klinis dan tidak diizinkan mengubah catatan medis.',
-        confirmButtonColor: '#2563eb'
-      });
-      return;
-    }
-    if (!activeReg) {
-      Swal.fire('Peringatan', 'Silakan pilih registrasi pasien terlebih dahulu', 'warning');
-      return;
-    }
-
-    const ttvFormatted = `TD: ${systolic}/${diastolic} mmHg, Nadi: ${heartRate}x/m, RR: ${respRate}x/m, Suhu: ${temperature} C, SpO2: ${spo2}%. ${physicalExam}`;
-
-    if (editingMRId) {
-      updateMedicalRecord(editingMRId, {
-        anamnesis,
-        physicalExam: ttvFormatted,
-        diagnosis,
-        plan,
-        nurseNotes,
-        doctorName,
-        doctorSignature,
-        nurseName,
-        nurseSignature,
-        diagnosisStatus: 'Verified',
-        updatedAt: new Date().toISOString()
-      });
-
-      if (activeReg) {
-        updateRegistration(activeReg.id, {
-          status: 'Selesai Diperiksa',
-          examinationStatus: 'Selesai Diperiksa'
+        addCPPT({
+          mrId: targetMrId,
+          regId: activeReg.id,
+          date: today,
+          time: new Date().toTimeString().substring(0, 5),
+          profession: 'Dokter DPJP',
+          staffName: user?.name || 'Dokter DPJP',
+          unit: activeReg.poli,
+          subjective: payload.anamnesis || '-',
+          objective: payload.physicalExam || '-',
+          assessment: payload.diagnosis || '-',
+          plan: payload.plan || '-',
+          verified: true,
+          medicines: cpptMeds
         });
       }
-
-      Swal.fire({
-        icon: 'success',
-        title: 'Pemeriksaan SOAP Berhasil Diperbarui!',
-        text: `Data SOAP, Rencana Terapi (Plan), dan Tanda Tangan No. RM ${selectedPatient.noRM} berhasil diperbarui. Status pasien: Selesai Diperiksa.`,
-        timer: 1800,
-        showConfirmButton: false
-      });
-      setEditingMRId(null);
-    } else {
-      const newMR: MedicalRecord = {
-        id: `MR${Date.now().toString().slice(-4)}`,
-        regId: activeReg.id,
-        noRM: selectedPatient.noRM,
-        anamnesis,
-        physicalExam: ttvFormatted,
-        diagnosis,
-        plan,
-        nurseNotes,
-        diagnosisStatus: 'Verified',
-        doctorId: user?.id || 'U002',
-        doctorName,
-        doctorSignature,
-        nurseId: user?.roleId === 'perawat' ? user.id : 'N001',
-        nurseName,
-        nurseSignature,
-        date: new Date().toISOString().substring(0, 10)
-      };
-
-      addMedicalRecord(newMR);
-
-      if (activeReg) {
-        updateRegistration(activeReg.id, {
-          status: 'Selesai Diperiksa',
-          examinationStatus: 'Selesai Diperiksa'
-        });
-      }
-
-      Swal.fire({
-        icon: 'success',
-        title: 'Pemeriksaan SOAP Berhasil Disimpan',
-        text: `Data SOAP, Rencana Terapi (Plan), dan Tanda Tangan No. RM ${selectedPatient.noRM} tersimpan ke Rekam Medis Elektronik. Status: Selesai Diperiksa.`,
-        timer: 1800,
-        showConfirmButton: false
-      });
     }
 
     setActiveTab('identitas');
@@ -847,8 +719,7 @@ export const RekamMedisView: React.FC = () => {
                     <button
                       key={fCode}
                       onClick={() => {
-                        if (fCode === 'SOAP') setActiveTab('soap');
-                        else if (fCode === 'CPPT') navigate('cppt', { patientId: selectedPatientId });
+                        if (fCode === 'SOAP' || fCode === 'CPPT') setActiveTab('cppt');
                         else if (fCode === 'ASKEP') setActiveTab('keperawatan');
                         else if (fCode === 'CODING') setActiveTab('coding');
                         else setActiveTab('formulir');
@@ -961,7 +832,7 @@ export const RekamMedisView: React.FC = () => {
             { id: 'rawatjalan', label: 'Asesmen Rawat Jalan', icon: Stethoscope },
             { id: 'igd', label: 'Asesmen IGD & Triase', icon: ShieldAlert },
             { id: 'rawatinap', label: 'Asesmen Rawat Inap', icon: FileSpreadsheet },
-            { id: 'soap', label: 'Pemeriksaan Medis (SOAP)', icon: Stethoscope },
+            { id: 'cppt', label: 'CPPT / Asesmen SOAP', icon: FilePenLine },
             { id: 'keperawatan', label: 'Asuhan Keperawatan', icon: ClipboardList },
             { id: 'coding', label: 'Workspace Koding (ICD-10 & 9)', icon: Barcode },
             { id: 'tracer', label: 'Tracer Berkas RM', icon: ShieldAlert },
@@ -1134,26 +1005,14 @@ export const RekamMedisView: React.FC = () => {
                       </div>
                       <div className="flex items-center gap-2">
                         {isEditable ? (
-                          <>
-                            {activeMR && (
-                              <button
-                                type="button"
-                                onClick={() => handleStartEditSoap(activeMR)}
-                                className="px-3 py-1.5 bg-amber-500 text-white rounded-xl text-xs font-bold hover:bg-amber-600 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                                <span>Edit SOAP Ini</span>
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={handleStartNewSoap}
-                              className="px-3 py-1.5 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-                            >
-                              <FilePlus className="w-3.5 h-3.5" />
-                              <span>Input SOAP Baru</span>
-                            </button>
-                          </>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('cppt')}
+                            className="px-3 py-1.5 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                          >
+                            <FilePlus className="w-3.5 h-3.5" />
+                            <span>Input CPPT / Asesmen SOAP</span>
+                          </button>
                         ) : (
                           <div className="px-3 py-1 bg-amber-50 border border-amber-300 rounded-xl text-[11px] font-bold text-amber-900 flex items-center gap-1.5 shadow-2xs">
                             <Lock className="w-3.5 h-3.5 text-amber-700" />
@@ -1252,11 +1111,11 @@ export const RekamMedisView: React.FC = () => {
                         </p>
                         {isEditable ? (
                           <button
-                            onClick={() => setActiveTab('soap')}
+                            onClick={() => setActiveTab('cppt')}
                             className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5"
                           >
                             <Plus className="w-4 h-4" />
-                            <span>Mulai Pemeriksaan SOAP</span>
+                            <span>Mulai CPPT / Asesmen SOAP</span>
                           </button>
                         ) : (
                           <div className="text-xs text-amber-800 font-bold bg-amber-50 border border-amber-300 px-3 py-1.5 rounded-xl inline-block">
@@ -1314,15 +1173,7 @@ export const RekamMedisView: React.FC = () => {
               registration={activeReg}
               user={user}
               isReadOnly={!isEditable}
-              onSaveSuccess={() => {
-                if (activeReg) {
-                  updateRegistration(activeReg.id, {
-                    status: 'Selesai Diperiksa',
-                    examinationStatus: 'Selesai Diperiksa'
-                  });
-                }
-                setActiveTab('identitas');
-              }}
+              onSaveSuccess={handleAssessmentFormSaved}
             />
           )}
 
@@ -1333,15 +1184,7 @@ export const RekamMedisView: React.FC = () => {
               registration={activeReg}
               user={user}
               isReadOnly={!isEditable}
-              onSaveSuccess={() => {
-                if (activeReg) {
-                  updateRegistration(activeReg.id, {
-                    status: 'Selesai Diperiksa',
-                    examinationStatus: 'Selesai Diperiksa'
-                  });
-                }
-                setActiveTab('identitas');
-              }}
+              onSaveSuccess={handleAssessmentFormSaved}
             />
           )}
 
@@ -1352,341 +1195,19 @@ export const RekamMedisView: React.FC = () => {
               registration={activeReg}
               user={user}
               isReadOnly={!isEditable}
-              onSaveSuccess={() => {
-                if (activeReg) {
-                  updateRegistration(activeReg.id, {
-                    status: 'Selesai Diperiksa',
-                    examinationStatus: 'Selesai Diperiksa'
-                  });
-                }
-                setActiveTab('identitas');
-              }}
+              onSaveSuccess={handleAssessmentFormSaved}
             />
           )}
 
-          {/* TAB 2: SOAP MEDIS PEMERIKSAAN DOKTER */}
-          {activeTab === 'soap' && (
-            <div className="max-w-4xl mx-auto space-y-6">
-              {!isEditable && (
-                <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-xl text-amber-900 text-xs font-bold flex items-center gap-2">
-                  <Lock className="w-4 h-4 text-amber-700 shrink-0" />
-                  <span>Mode Telaah SOAP (View-Only) — Petugas Coder dapat membaca seluruh data klinis pasien untuk keperluan penetapan kode ICD-10 & ICD-9-CM. Penginputan dan modifikasi SOAP hanya dapat dilakukan oleh Dokter DPJP & Perawat.</span>
-                </div>
-              )}
-
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-200 pb-3 gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
-                      <Stethoscope className="w-5 h-5 text-blue-600" />
-                      Pemeriksaan Medis & Input SOAP Terintegrasi
-                    </h3>
-                    {editingMRId ? (
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-300 flex items-center gap-1">
-                        <Edit3 className="w-3 h-3" />
-                        Mode Edit (ID: {editingMRId})
-                      </span>
-                    ) : (
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-blue-100 text-blue-800 border border-blue-200 flex items-center gap-1">
-                        <Plus className="w-3 h-3" />
-                        Input Baru
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Standar Pengisian Rekam Medis Elektronik Lengkap S-O-A-P & TTD Berdasarkan KMK 1423/2022
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  {editingMRId && isEditable && (
-                    <button
-                      type="button"
-                      onClick={handleStartNewSoap}
-                      className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Batal Edit / Input Baru</span>
-                    </button>
-                  )}
-                  {isEditable && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAnamnesis('Pasien mengeluh pusing berputar dan tengkuk terasa kaku sejak 2 hari SMRS. Mual (+), muntah (-), pandangan kabur disangkal. Riwayat hipertensi tidak terkontrol sejak 1 tahun lalu.');
-                        setPhysicalExam('KU: Sedang, Kesadaran: Compos Mentis (GCS E4V5M6). Mata: CA (-/-), SI (-/-). Thorax: Cor BJ I-II regular murni, murmur (-). Pulmo vesikuler (+/+), rhonki (-/-), wheezing (-/-). Abdomen supel, BU (+) normal. Ekstremitas akral hangat, CRT < 2s, edema (-/-).');
-                        setDiagnosis('I10 - Hipertensi Esensial (Primer) Stadium II');
-                        setPlan('1. Farmakoterapi:\n   - Amlodipine 10 mg 1x1 tab PO (pagi hari)\n   - Candesartan 8 mg 1x1 tab PO (malam hari)\n   - Paracetamol 500 mg 3x1 tab PO (bila nyeri kepala / prn)\n2. Penunjang:\n   - Cek EKG 12 lead, Profil Lipid Lengkap, Ureum, Kreatinin\n3. Non-Farmakologi & Edukasi:\n   - Modifikasi gaya hidup: Diet rendah garam (< 2 gram / 1 sdt garam dapur per hari)\n   - Batasi makanan berlemak dan tinggi kolesterol, hindari kafein & merokok\n   - Olahraga aerobik ringan teratur 30 menit/hari\n   - Monitoring tekanan darah mandiri di rumah dan kontrol ulang Poli Penyakit Dalam 1 minggu lagi');
-                        setNurseNotes('Pasien telah diistirahatkan di tempat tidur posisi semi-fowler, edukasi pembatasan garam telah disampaikan kepada keluarga.');
-                        setSystolic('150');
-                        setDiastolic('95');
-                        setHeartRate('84');
-                        setRespRate('20');
-                        setTemperature('36.6');
-                        setSpo2('98');
-                      }}
-                      className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>Isi Sampel Klinis Lengkap (S-O-A-P)</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <form onSubmit={handleSaveMedicalRecord} className="space-y-5">
-                {/* Tanda Vital Box */}
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
-                  <div className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                    <Thermometer className="w-4 h-4 text-rose-600" />
-                    <span>Tanda-Tanda Vital (TTV) Pasien</span>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-500 uppercase">Sistole (mmHg)</label>
-                      <input
-                        type="text"
-                        value={systolic}
-                        onChange={(e) => setSystolic(e.target.value)}
-                        disabled={!isEditable}
-                        className="w-full mt-1 p-2 bg-white rounded-xl border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-500 disabled:bg-slate-100 disabled:text-slate-600"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-500 uppercase">Diastole (mmHg)</label>
-                      <input
-                        type="text"
-                        value={diastolic}
-                        onChange={(e) => setDiastolic(e.target.value)}
-                        disabled={!isEditable}
-                        className="w-full mt-1 p-2 bg-white rounded-xl border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-500 disabled:bg-slate-100 disabled:text-slate-600"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-500 uppercase">Nadi (x/mnt)</label>
-                      <input
-                        type="text"
-                        value={heartRate}
-                        onChange={(e) => setHeartRate(e.target.value)}
-                        disabled={!isEditable}
-                        className="w-full mt-1 p-2 bg-white rounded-xl border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-500 disabled:bg-slate-100 disabled:text-slate-600"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-500 uppercase">RR (x/mnt)</label>
-                      <input
-                        type="text"
-                        value={respRate}
-                        onChange={(e) => setRespRate(e.target.value)}
-                        disabled={!isEditable}
-                        className="w-full mt-1 p-2 bg-white rounded-xl border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-500 disabled:bg-slate-100 disabled:text-slate-600"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-500 uppercase">Suhu (&deg;C)</label>
-                      <input
-                        type="text"
-                        value={temperature}
-                        onChange={(e) => setTemperature(e.target.value)}
-                        disabled={!isEditable}
-                        className="w-full mt-1 p-2 bg-white rounded-xl border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-500 disabled:bg-slate-100 disabled:text-slate-600"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-500 uppercase">SpO2 (%)</label>
-                      <input
-                        type="text"
-                        value={spo2}
-                        onChange={(e) => setSpo2(e.target.value)}
-                        disabled={!isEditable}
-                        className="w-full mt-1 p-2 bg-white rounded-xl border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-500 disabled:bg-slate-100 disabled:text-slate-600"
-                        required
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* S - Subjective / Anamnesis */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-800 uppercase flex items-center gap-1.5">
-                    <span className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-[10px]">S</span>
-                    <span>Anamnesis / Keluhan Pasien (Subjective)</span>
-                  </label>
-                  <textarea
-                    value={anamnesis}
-                    onChange={(e) => setAnamnesis(e.target.value)}
-                    disabled={!isEditable}
-                    rows={3}
-                    placeholder="Tuliskan keluhan utama, riwayat penyakit sekarang, riwayat penyakit dahulu, riwayat obat..."
-                    className="w-full p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:bg-white focus:border-blue-500 transition-all disabled:bg-slate-100 disabled:text-slate-700"
-                    required
-                  />
-                </div>
-
-                {/* O - Objective / Physical Exam */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-800 uppercase flex items-center gap-1.5">
-                    <span className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-[10px]">O</span>
-                    <span>Pemeriksaan Fisik & Status Lokalis (Objective)</span>
-                  </label>
-                  <textarea
-                    value={physicalExam}
-                    onChange={(e) => setPhysicalExam(e.target.value)}
-                    disabled={!isEditable}
-                    rows={3}
-                    placeholder="Keadaan umum, kesadaran, kepala, thorax, abdomen, ekstremitas, hasil lab/penunjang..."
-                    className="w-full p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:bg-white focus:border-blue-500 transition-all disabled:bg-slate-100 disabled:text-slate-700"
-                    required
-                  />
-                </div>
-
-                {/* A - Assessment / Diagnosis */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-800 uppercase flex items-center gap-1.5">
-                    <span className="w-5 h-5 rounded-full bg-amber-600 text-white flex items-center justify-center font-bold text-[10px]">A</span>
-                    <span>Diagnosis Medis / Assessment (ICD-10 Preview)</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={diagnosis}
-                    onChange={(e) => setDiagnosis(e.target.value)}
-                    disabled={!isEditable}
-                    placeholder="Contoh: I10 - Hipertensi Esensial (Primer)"
-                    className="w-full p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs font-bold text-blue-900 focus:outline-none focus:bg-white focus:border-blue-500 transition-all disabled:bg-slate-100 disabled:text-blue-950"
-                    required
-                  />
-                </div>
-
-                {/* P - Plan / Planning & Instruksi Medis (Rencana Penatalaksanaan) */}
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="text-xs font-bold text-slate-800 uppercase flex items-center gap-1.5">
-                      <span className="w-5 h-5 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-[10px]">P</span>
-                      <span>Rencana Penatalaksanaan & Instruksi Medis (Plan)</span>
-                    </label>
-                    {isEditable && (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setPlan(prev => prev ? `${prev}\n- Amlodipine 5mg tab 1x1 tab PO pagi\n- Candesartan 8mg tab 1x1 tab PO malam` : '- Amlodipine 5mg tab 1x1 tab PO pagi\n- Candesartan 8mg tab 1x1 tab PO malam')}
-                          className="px-2 py-0.5 text-[10px] font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-md border border-indigo-200 cursor-pointer"
-                        >
-                          + Resep HT
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPlan(prev => prev ? `${prev}\n- Diet rendah garam < 2g/hari\n- Cek profil lipid dan fungsi ginjal\n- Kontrol poli 1 minggu lagi` : '- Diet rendah garam < 2g/hari\n- Cek profil lipid dan fungsi ginjal\n- Kontrol poli 1 minggu lagi')}
-                          className="px-2 py-0.5 text-[10px] font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-md border border-indigo-200 cursor-pointer"
-                        >
-                          + Edukasi & Lab
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <textarea
-                    value={plan}
-                    onChange={(e) => setPlan(e.target.value)}
-                    disabled={!isEditable}
-                    rows={4}
-                    placeholder="Tuliskan rencana penatalaksanaan, terapi obat / resep dokter, tindakan medis klinis, instruksi monitoring perawat, rencana pemeriksaan penunjang (lab/radiologi), edukasi pasien, dan tanggal rencana kontrol..."
-                    className="w-full p-3 bg-indigo-50/40 rounded-xl border border-indigo-200 text-xs font-medium text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 transition-all disabled:bg-slate-100 disabled:text-slate-700"
-                    required
-                  />
-                </div>
-
-                {/* Catatan Tindakan / Asuhan Perawat (Opsional) */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                    <ClipboardList className="w-4 h-4 text-emerald-600" />
-                    <span>Catatan Implementasi & Respon Keperawatan (Opsional Perawat)</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={nurseNotes}
-                    onChange={(e) => setNurseNotes(e.target.value)}
-                    disabled={!isEditable}
-                    placeholder="Contoh: Pasien telah diistirahatkan semi-fowler, obat oral dosis pertama telah diberikan, keluhan pusing berkurang..."
-                    className="w-full p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-blue-500 transition-all disabled:bg-slate-100 disabled:text-slate-600"
-                  />
-                </div>
-
-                {/* BAGIAN TANDA TANGAN (TTD) PERAWAT DAN DOKTER SESUAI PENGISI */}
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-4">
-                  <div className="border-b border-slate-200 pb-2">
-                    <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-2">
-                      <PenTool className="w-4 h-4 text-blue-600" />
-                      Bagian Tanda Tangan (TTD) Perawat & Dokter Sesuai Pengisi
-                    </h4>
-                    <p className="text-[11px] text-slate-500">
-                      Berdasarkan Permenkes RME, catatan SOAP wajib ditandatangani secara digital oleh Perawat (pengkaji tanda vital) dan Dokter DPJP (pemeriksa & pemberi instruksi medis).
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {/* Tanda Tangan Perawat */}
-                    <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-xs">
-                      <DigitalSignaturePad
-                        title="Verifikasi & Tanda Tangan Perawat"
-                        roleLabel="Perawat / Pengkaji TTV"
-                        personName={nurseName}
-                        onNameChange={setNurseName}
-                        identifierNumber={nurseIdentifier}
-                        onIdentifierChange={setNurseIdentifier}
-                        signatureValue={nurseSignature}
-                        onSignatureChange={setNurseSignature}
-                        signedDate={new Date().toLocaleDateString('id-ID', { dateStyle: 'long' })}
-                        readOnly={!isEditable}
-                      />
-                    </div>
-
-                    {/* Tanda Tangan Dokter DPJP */}
-                    <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-xs">
-                      <DigitalSignaturePad
-                        title="Verifikasi & Tanda Tangan Dokter DPJP"
-                        roleLabel="Dokter DPJP / Pemeriksa Utama"
-                        personName={doctorName}
-                        onNameChange={setDoctorName}
-                        identifierNumber={doctorIdentifier}
-                        onIdentifierChange={setDoctorIdentifier}
-                        signatureValue={doctorSignature}
-                        onSignatureChange={setDoctorSignature}
-                        signedDate={new Date().toLocaleDateString('id-ID', { dateStyle: 'long' })}
-                        readOnly={!isEditable}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Submit Buttons */}
-                <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('identitas')}
-                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer"
-                  >
-                    {isEditable ? 'Batal' : 'Kembali ke Ringkasan'}
-                  </button>
-                  {isEditable ? (
-                    <button
-                      type="submit"
-                      className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md transition-all cursor-pointer flex items-center gap-1.5"
-                    >
-                      <Check className="w-4 h-4" />
-                      <span>{editingMRId ? 'Perbarui Catatan SOAP & TTD' : 'Simpan SOAP ke Rekam Medis'}</span>
-                    </button>
-                  ) : (
-                    <div className="px-4 py-2.5 bg-amber-50 border border-amber-300 text-amber-900 rounded-xl text-xs font-extrabold flex items-center gap-2 shadow-2xs">
-                      <Lock className="w-4 h-4 text-amber-700" />
-                      <span>Mode Telaah SOAP (Coder View-Only)</span>
-                    </div>
-                  )}
-                </div>
-              </form>
+          {/* TAB CPPT / ASESMEN SOAP TERINTEGRASI (DALAM FITUR PEMERIKSAAN) */}
+          {activeTab === 'cppt' && (
+            <div className="space-y-4">
+              <CPPTInputTable
+                mrId={activeMR?.id}
+                regId={activeReg?.id}
+                patientId={selectedPatient?.id || selectedPatientId}
+                compactCpptOnly={true}
+              />
             </div>
           )}
 
@@ -2294,8 +1815,7 @@ export const RekamMedisView: React.FC = () => {
                         if (form.code === 'AARJ') setActiveTab('rawatjalan');
                         else if (form.code === 'AARI') setActiveTab('rawatinap');
                         else if (form.code === 'AIGD') setActiveTab('igd');
-                        else if (form.code === 'SOAP') setActiveTab('soap');
-                        else if (form.code === 'CPPT') navigate('cppt', { patientId: selectedPatientId });
+                        else if (form.code === 'SOAP' || form.code === 'CPPT') setActiveTab('cppt');
                         else if (form.code === 'ASKEP') setActiveTab('keperawatan');
                         else if (form.code === 'CODING') setActiveTab('coding');
                         else if (form.code === 'TRACER') setActiveTab('tracer');

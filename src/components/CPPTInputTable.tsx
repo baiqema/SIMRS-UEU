@@ -2,9 +2,10 @@ import React, { useState, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { CPPT, CPPTMedicineInstruction } from '../types';
 import Swal from 'sweetalert2';
-import { Check, Plus, Trash2, ShieldCheck, Clock, User, Activity, PenTool, Sparkles, HeartPulse, Stethoscope, AlertTriangle, FileText, ClipboardList, UserCheck, Calendar } from 'lucide-react';
+import { Check, Plus, Trash2, ShieldCheck, Clock, User, Activity, PenTool, Sparkles, HeartPulse, Stethoscope, AlertTriangle, FileText, ClipboardList, UserCheck, Calendar, Search } from 'lucide-react';
 import { AsuhanKeperawatanIgdModal } from './AsuhanKeperawatanIgdModal';
 import { EXTENDED_ICD10, EXTENDED_ICD9CM } from '../data/icdDatabase';
+import { KfaObatItem, searchKfaObat } from '../data/kfaObatData';
 
 // ELECTRONIC SIGNATURE CANVAS COMPONENT
 const ElectronicSignatureCanvas: React.FC<{
@@ -107,16 +108,33 @@ const ElectronicSignatureCanvas: React.FC<{
 
 interface CPPTInputTableProps {
   mrId?: string;
+  regId?: string;
   patientId?: string;
+  compactCpptOnly?: boolean;
   onSavedSuccess?: () => void;
 }
 
 export const CPPTInputTable: React.FC<CPPTInputTableProps> = ({
   mrId,
+  regId,
   patientId,
+  compactCpptOnly = false,
   onSavedSuccess
 }) => {
-  const { cppt, medicalRecords, addCPPT, getMR, getReg, getPatient, users, user, canEditPage } = useApp();
+  const {
+    cppt,
+    medicalRecords,
+    addCPPT,
+    addMedicalRecord,
+    updateMedicalRecord,
+    updateRegistration,
+    getMR,
+    getReg,
+    getPatient,
+    users,
+    user,
+    canEditPage
+  } = useApp();
   const isEditable = canEditPage('cppt');
 
   // Full Screen / Expanded View state
@@ -152,10 +170,13 @@ export const CPPTInputTable: React.FC<CPPTInputTableProps> = ({
   const [plan, setPlan] = useState('');
   const [instructionPPA, setInstructionPPA] = useState('');
 
-  // Drug Instructions (Manual typing or selection)
+  // Drug Instructions (KFA Kemenkes selection)
+  const [kfaSearch, setKfaSearch] = useState('');
+  const [showKfaDropdown, setShowKfaDropdown] = useState(false);
+  const [selectedKfaDrug, setSelectedKfaDrug] = useState<KfaObatItem | null>(null);
   const [drugName, setDrugName] = useState('');
-  const [drugQty, setDrugQty] = useState('1');
-  const [drugSigna, setDrugSigna] = useState('3 x sehari 1 kapsul');
+  const [drugQty, setDrugQty] = useState('10');
+  const [drugSigna, setDrugSigna] = useState('3 x sehari 1 tablet');
   const [medicines, setMedicines] = useState<CPPTMedicineInstruction[]>([]);
 
   // Implementation & Critical Values
@@ -220,36 +241,25 @@ export const CPPTInputTable: React.FC<CPPTInputTableProps> = ({
   // Local state for deleted CPPT items in current session
   const [localDeletedIds, setLocalDeletedIds] = useState<string[]>([]);
 
-  // Predefined drug master list for datalist suggestions
-  const DRUG_MASTER_LIST = [
-    'Amlodipine 5mg Tablet',
-    'Amlodipine 10mg Tablet',
-    'Paracetamol 500mg Tablet',
-    'Paracetamol Syrup 120mg/5ml',
-    'Cefadroxil 500mg Kapsul',
-    'Amoxicillin 500mg Kaplet',
-    'Omeprazole 20mg Kapsul',
-    'Lansoprazole 30mg Kapsul',
-    'Candesartan 8mg Tablet',
-    'Candesartan 16mg Tablet',
-    'Metformin 500mg Tablet',
-    'Glibenclamide 5mg Tablet',
-    'Infus NaCl 0.9% 500ml',
-    'Infus Ringer Laktat (RL) 500ml',
-    'Salbutamol Nebules 2.5mg',
-    'Injeksi Ketorolac 30mg/ml',
-    'Injeksi Ondansetron 4mg/2ml',
-    'Injeksi Ranitidine 50mg/2ml',
-    'Vitamin C 500mg Tablet'
-  ];
+  const kfaSuggestions = searchKfaObat(kfaSearch, 8);
+
+  const handleSelectKfaObat = (item: KfaObatItem) => {
+    setSelectedKfaDrug(item);
+    setDrugName(item.namaObat);
+    setKfaSearch(item.namaObat);
+    setDrugSigna(item.defaultSigna);
+    setDrugQty(item.bentukSediaan.toLowerCase().includes('infus') ? '2' : '10');
+    setShowKfaDropdown(false);
+  };
 
   // Add drug to list
   const handleAddMedicine = () => {
-    if (!drugName.trim()) {
+    const resolvedName = selectedKfaDrug?.namaObat || drugName.trim();
+    if (!resolvedName) {
       Swal.fire({
         icon: 'warning',
-        title: 'Ketik / Pilih Obat',
-        text: 'Silakan ketik atau pilih nama obat terlebih dahulu',
+        title: 'Pilih Obat KFA Kemenkes',
+        text: 'Silakan cari dan pilih nama obat dari katalog KFA Kemenkes terlebih dahulu',
         confirmButtonColor: '#2563eb'
       });
       return;
@@ -258,32 +268,46 @@ export const CPPTInputTable: React.FC<CPPTInputTableProps> = ({
       ...prev,
       {
         id: 'MED-' + Date.now(),
-        drugName: drugName.trim(),
+        kfaCode: selectedKfaDrug?.kfaCode,
+        drugName: resolvedName,
         qty: drugQty || '1',
-        signa: drugSigna || '3 x sehari 1 kapsul'
+        signa: drugSigna || selectedKfaDrug?.defaultSigna || '3 x sehari 1 tablet'
       }
     ]);
+    setSelectedKfaDrug(null);
     setDrugName('');
+    setKfaSearch('');
   };
 
   const handleRemoveMedicine = (id?: string) => {
     setMedicines(prev => prev.filter(m => m.id !== id));
   };
 
-  // Target MR resolution
-  const resolvedMrId = mrId || (() => {
-    if (patientId) {
-      const patientMrs = medicalRecords.filter(m => {
-        const r = getReg(m.regId);
-        return r?.patientId === patientId;
-      });
-      if (patientMrs.length > 0) return patientMrs[0].id;
-    }
-    return medicalRecords[0]?.id || 'MR001';
-  })();
+  // Target MR & Registration resolution
+  const resolvedReg = regId
+    ? getReg(regId)
+    : mrId
+    ? (() => {
+        const mr = getMR(mrId);
+        return mr ? getReg(mr.regId) : null;
+      })()
+    : null;
 
-  const activeMR = getMR(resolvedMrId);
-  const activeReg = activeMR ? getReg(activeMR.regId) : null;
+  const existingMrForTarget =
+    (mrId ? getMR(mrId) : null) ||
+    (resolvedReg ? medicalRecords.find(m => m.regId === resolvedReg.id) : null) ||
+    (patientId
+      ? medicalRecords.find(m => {
+          const r = getReg(m.regId);
+          return r?.patientId === patientId;
+        })
+      : null) ||
+    null;
+
+  const resolvedMrId = existingMrForTarget?.id || medicalRecords[0]?.id || 'MR001';
+
+  const activeMR = existingMrForTarget || getMR(resolvedMrId);
+  const activeReg = resolvedReg || (activeMR ? getReg(activeMR.regId) : null);
   const activePatient = activeReg ? getPatient(activeReg.patientId) : (patientId ? getPatient(patientId) : null);
 
   const SIMRS_TABS = [
@@ -315,15 +339,66 @@ export const CPPTInputTable: React.FC<CPPTInputTableProps> = ({
       return;
     }
 
+    const objectiveFormatted =
+      objective || `TD ${tdSys}/${tdDia} mmHg, HR ${heartRate}x/m, RR ${respRate}x/m, T ${temp}°C, SpO2 ${spO2}%`;
+
+    const medsSummary = medicines
+      .map(m => `${m.kfaCode ? `[KFA ${m.kfaCode}] ` : ''}${m.drugName} (${m.qty}) ${m.signa}`)
+      .join('; ');
+    const combinedPlan = [plan.trim(), medsSummary ? `Terapi Obat: ${medsSummary}` : '']
+      .filter(Boolean)
+      .join('\n');
+
+    let finalMrId = resolvedMrId;
+
+    // Ensure MedicalRecord exists and stays synced for this registration
+    if (activeReg) {
+      if (!existingMrForTarget) {
+        const createdMr = addMedicalRecord({
+          regId: activeReg.id,
+          noRM: activePatient?.noRM || '000001',
+          anamnesis: subjective || '-',
+          physicalExam: objectiveFormatted,
+          diagnosis: assessment || '-',
+          plan: combinedPlan || '-',
+          diagnosisStatus: 'Verified',
+          doctorId: user?.id || 'U002',
+          doctorName: staffNameInput.trim() || user?.name || 'Dokter DPJP',
+          date: inputDate
+        });
+        finalMrId = createdMr.id;
+      } else {
+        const mergedPlan = combinedPlan
+          ? existingMrForTarget.plan && !existingMrForTarget.plan.includes(combinedPlan)
+            ? `${existingMrForTarget.plan}\n${combinedPlan}`
+            : combinedPlan
+          : existingMrForTarget.plan;
+        updateMedicalRecord(existingMrForTarget.id, {
+          anamnesis: subjective.trim() ? subjective : existingMrForTarget.anamnesis,
+          physicalExam: objective.trim() ? objectiveFormatted : existingMrForTarget.physicalExam,
+          diagnosis: assessment.trim() ? assessment : existingMrForTarget.diagnosis,
+          plan: mergedPlan,
+          doctorName: staffNameInput.trim() || existingMrForTarget.doctorName
+        });
+        finalMrId = existingMrForTarget.id;
+      }
+
+      updateRegistration(activeReg.id, {
+        status: 'Selesai Diperiksa',
+        examinationStatus: 'Selesai Diperiksa'
+      });
+    }
+
     addCPPT({
-      mrId: resolvedMrId,
+      mrId: finalMrId,
+      regId: activeReg?.id || activeMR?.regId,
       date: inputDate,
       time: inputTime.substring(0, 5),
       profession: selectedProf,
       staffName: staffNameInput.trim() || user?.name || (selectedProf.includes('Dokter') ? 'dr. Sari Dewi, Sp.PD' : 'Ns. Hendra, S.Kep'),
       unit: unitInput.trim() || 'Poliklinik / Rawat Inap',
       subjective: subjective || '-',
-      objective: objective || `TD ${tdSys}/${tdDia} mmHg, HR ${heartRate}x/m, RR ${respRate}x/m, T ${temp}°C, SpO2 ${spO2}%`,
+      objective: objectiveFormatted,
       assessment: assessment || '-',
       plan: plan || '-',
       verified: true,
@@ -354,8 +429,8 @@ export const CPPTInputTable: React.FC<CPPTInputTableProps> = ({
 
     Swal.fire({
       icon: 'success',
-      title: 'CPPT Berhasil Disimpan!',
-      text: 'Catatan Perkembangan Pasien Terintegrasi telah tersimpan dalam rekam medis.',
+      title: 'CPPT & SOAP Berhasil Disimpan!',
+      text: 'Catatan SOAP, rencana terapi/obat otomatis tersinkronisasi ke Farmasi & status pemeriksaan diperbarui.',
       timer: 1800,
       showConfirmButton: false
     });
@@ -404,38 +479,40 @@ export const CPPTInputTable: React.FC<CPPTInputTableProps> = ({
         </div>
       )}
 
-      {/* 13 SIMRS SUB-TABS */}
-      <div className="bg-slate-200/80 p-1 rounded-xl border border-slate-300 flex items-center justify-between gap-1 overflow-x-auto">
-        <div className="flex items-center gap-1 overflow-x-auto min-w-0">
-          {SIMRS_TABS.map(tab => (
+      {/* 13 SIMRS SUB-TABS (hidden in compactCpptOnly mode) */}
+      {!compactCpptOnly && (
+        <div className="bg-slate-200/80 p-1 rounded-xl border border-slate-300 flex items-center justify-between gap-1 overflow-x-auto">
+          <div className="flex items-center gap-1 overflow-x-auto min-w-0">
+            {SIMRS_TABS.map(tab => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setActiveSubTab(tab)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                  activeSubTab === tab
+                    ? 'bg-[#81a9c3] text-white shadow-xs'
+                    : 'bg-white/80 text-slate-700 hover:bg-white'
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+          {!isFullScreen && (
             <button
-              key={tab}
               type="button"
-              onClick={() => setActiveSubTab(tab)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                activeSubTab === tab
-                  ? 'bg-[#81a9c3] text-white shadow-xs'
-                  : 'bg-white/80 text-slate-700 hover:bg-white'
-              }`}
+              onClick={() => setIsFullScreen(true)}
+              className="px-2.5 py-1.5 bg-[#81a9c3] hover:bg-[#6b95b1] text-white font-bold rounded-lg text-[11px] transition-colors whitespace-nowrap cursor-pointer shrink-0 ml-1 flex items-center gap-1 shadow-xs"
+              title="Tampilkan Sepenuh Layar"
             >
-              {tab}
+              <span>⚡ Full Screen</span>
             </button>
-          ))}
+          )}
         </div>
-        {!isFullScreen && (
-          <button
-            type="button"
-            onClick={() => setIsFullScreen(true)}
-            className="px-2.5 py-1.5 bg-[#81a9c3] hover:bg-[#6b95b1] text-white font-bold rounded-lg text-[11px] transition-colors whitespace-nowrap cursor-pointer shrink-0 ml-1 flex items-center gap-1 shadow-xs"
-            title="Tampilkan Sepenuh Layar"
-          >
-            <span>⚡ Full Screen</span>
-          </button>
-        )}
-      </div>
+      )}
 
       {/* 1. VIEW TAB: RUANG & BIAYA */}
-      {activeSubTab === 'Ruang & Biaya' && (
+      {!compactCpptOnly && activeSubTab === 'Ruang & Biaya' && (
         <div className="space-y-4 bg-white p-4 rounded-xl border border-slate-300 shadow-2xs">
           <div className="flex items-center justify-between border-b border-slate-200 pb-2">
             <h3 className="font-bold text-xs text-slate-900 uppercase">Ruang Perawatan & Rincian Akumulasi Biaya Pasien</h3>
@@ -1088,38 +1165,40 @@ export const CPPTInputTable: React.FC<CPPTInputTableProps> = ({
         </div>
       )}
 
-      {/* FORM PEMERIKSAAN & HISTORICAL CPPT TABLE (Exclusively shown when activeSubTab === 'Pemeriksaan') */}
-      {activeSubTab === 'Pemeriksaan' && (
+      {/* FORM PEMERIKSAAN & HISTORICAL CPPT TABLE */}
+      {(compactCpptOnly || activeSubTab === 'Pemeriksaan') && (
         <div className="space-y-3">
-          {/* Sub-menu Bar for Pemeriksaan: Assesment, Pengkajian Keperawatan, Triace, IGD, Rawat Jalan, Rawat Inap */}
-          <div className="bg-slate-200/90 p-1.5 rounded-xl border border-slate-300 flex items-center justify-between gap-1.5 overflow-x-auto shadow-2xs">
-            <div className="flex items-center gap-1.5 overflow-x-auto">
-              <span className="text-[11px] font-extrabold text-slate-700 px-2 uppercase tracking-wide shrink-0">Sub-Modul Pemeriksaan:</span>
-              {(['Assesment', 'Pengkajian Keperawatan', 'Triace', 'IGD', 'Rawat Jalan', 'Rawat Inap'] as const).map(sub => (
-                <button
-                  key={sub}
-                  type="button"
-                  onClick={() => setPemeriksaanSubMenu(sub)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
-                    pemeriksaanSubMenu === sub
-                      ? 'bg-blue-700 text-white shadow-xs'
-                      : 'bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  {sub}
-                </button>
-              ))}
-            </div>
+          {/* Sub-menu Bar for Pemeriksaan (hidden in compactCpptOnly mode) */}
+          {!compactCpptOnly && (
+            <div className="bg-slate-200/90 p-1.5 rounded-xl border border-slate-300 flex items-center justify-between gap-1.5 overflow-x-auto shadow-2xs">
+              <div className="flex items-center gap-1.5 overflow-x-auto">
+                <span className="text-[11px] font-extrabold text-slate-700 px-2 uppercase tracking-wide shrink-0">Sub-Modul Pemeriksaan:</span>
+                {(['Assesment', 'Pengkajian Keperawatan', 'Triace', 'IGD', 'Rawat Jalan', 'Rawat Inap'] as const).map(sub => (
+                  <button
+                    key={sub}
+                    type="button"
+                    onClick={() => setPemeriksaanSubMenu(sub)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+                      pemeriksaanSubMenu === sub
+                        ? 'bg-blue-700 text-white shadow-xs'
+                        : 'bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    {sub}
+                  </button>
+                ))}
+              </div>
 
-            <button
-              type="button"
-              onClick={() => setIsPengkajianModalOpen(true)}
-              className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black rounded-lg shadow-2xs flex items-center gap-1.5 shrink-0 transition-all cursor-pointer"
-            >
-              <ClipboardList className="w-4 h-4 text-white" />
-              <span>Form Pengkajian Full Single-View</span>
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => setIsPengkajianModalOpen(true)}
+                className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black rounded-lg shadow-2xs flex items-center gap-1.5 shrink-0 transition-all cursor-pointer"
+              >
+                <ClipboardList className="w-4 h-4 text-white" />
+                <span>Form Pengkajian Full Single-View</span>
+              </button>
+            </div>
+          )}
 
           {/* Top Filter Bar (Exact like screenshot) */}
           <div className="bg-slate-100 p-2.5 rounded-xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
@@ -1600,50 +1679,82 @@ export const CPPTInputTable: React.FC<CPPTInputTableProps> = ({
               />
             </div>
 
-            {/* Instruksi (Obat) - Manual Typing + Datalist Suggestions */}
+            {/* Instruksi (Obat) - KFA Kemenkes Searchable Picker */}
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-800 flex items-center justify-between">
-                <span>Instruksi (Obat)</span>
-                <span className="text-[10px] text-blue-600 font-normal">⌨️ Ketik manual atau pilih obat dari daftar</span>
+                <span>Instruksi (Obat — KFA Kemenkes)</span>
+                <span className="text-[10px] text-blue-600 font-semibold">Pilih dari Kamus Farmasi &amp; Alkes (KFA) Kemenkes (otomatis masuk ke Farmasi)</span>
               </label>
-              <div className="flex flex-wrap items-center gap-2 bg-slate-50 p-2 rounded-lg border border-slate-200">
-                <input
-                  type="text"
-                  list="drug-suggestions"
-                  value={drugName}
-                  onChange={e => setDrugName(e.target.value)}
-                  placeholder="Ketik nama obat (misal: Paracetamol 500mg)..."
-                  className="flex-1 min-w-[200px] px-2.5 py-1 bg-white border border-slate-300 rounded text-xs font-semibold focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                />
-                <datalist id="drug-suggestions">
-                  {DRUG_MASTER_LIST.map((item, idx) => (
-                    <option key={idx} value={item} />
-                  ))}
-                </datalist>
+              <div className="relative bg-slate-50 p-2 rounded-lg border border-slate-200 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[220px]">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                    <input
+                      type="text"
+                      value={kfaSearch}
+                      onFocus={() => setShowKfaDropdown(true)}
+                      onChange={e => {
+                        setKfaSearch(e.target.value);
+                        setSelectedKfaDrug(null);
+                        setShowKfaDropdown(true);
+                      }}
+                      placeholder="Cari obat KFA Kemenkes (misal: Amlodipine, Paracetamol, 92000...)"
+                      className="w-full pl-8 pr-2.5 py-1 bg-white border border-slate-300 rounded text-xs font-semibold focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
 
-                <input
-                  type="number"
-                  value={drugQty}
-                  onChange={e => setDrugQty(e.target.value)}
-                  className="w-12 px-2 py-1 bg-white border border-slate-300 rounded text-center text-xs"
-                  placeholder="1"
-                />
+                  <input
+                    type="number"
+                    min={1}
+                    value={drugQty}
+                    onChange={e => setDrugQty(e.target.value)}
+                    className="w-14 px-2 py-1 bg-white border border-slate-300 rounded text-center text-xs font-mono"
+                    placeholder="10"
+                  />
 
-                <input
-                  type="text"
-                  value={drugSigna}
-                  onChange={e => setDrugSigna(e.target.value)}
-                  className="w-48 px-2 py-1 bg-white border border-slate-300 rounded text-xs"
-                  placeholder="3 x sehari 1 kapsul"
-                />
+                  <input
+                    type="text"
+                    value={drugSigna}
+                    onChange={e => setDrugSigna(e.target.value)}
+                    className="w-48 px-2 py-1 bg-white border border-slate-300 rounded text-xs"
+                    placeholder="3 x sehari 1 tablet"
+                  />
 
-                <button
-                  type="button"
-                  onClick={handleAddMedicine}
-                  className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold text-xs flex items-center gap-1 transition-colors cursor-pointer shrink-0"
-                >
-                  <Check className="w-3.5 h-3.5" /> Tambah Obat
-                </button>
+                  <button
+                    type="button"
+                    onClick={handleAddMedicine}
+                    className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold text-xs flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Check className="w-3.5 h-3.5" /> Tambah Obat KFA
+                  </button>
+                </div>
+
+                {showKfaDropdown && (
+                  <div className="max-h-44 overflow-y-auto bg-white border border-blue-200 rounded-lg divide-y divide-slate-100 shadow-sm">
+                    {kfaSuggestions.length === 0 ? (
+                      <div className="px-3 py-2 text-[11px] text-slate-500">
+                        Obat tidak ditemukan di katalog KFA Kemenkes.
+                      </div>
+                    ) : (
+                      kfaSuggestions.map(item => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleSelectKfaObat(item)}
+                          className="w-full text-left px-3 py-1.5 hover:bg-blue-50 flex items-center justify-between gap-2 text-[11px] cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <span className="font-bold text-slate-900">{item.namaObat}</span>
+                            <span className="text-slate-500 ml-1.5">({item.zatAktif})</span>
+                          </div>
+                          <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 shrink-0">
+                            KFA {item.kfaCode}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Added drugs list */}
@@ -1654,7 +1765,10 @@ export const CPPTInputTable: React.FC<CPPTInputTableProps> = ({
                       key={m.id || idx}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-md text-[11px] font-bold"
                     >
-                      <span>{m.drugName} ({m.qty}) - {m.signa}</span>
+                      <span>
+                        {m.kfaCode ? `[KFA ${m.kfaCode}] ` : ''}
+                        {m.drugName} ({m.qty}) - {m.signa}
+                      </span>
                       <button
                         type="button"
                         onClick={() => handleRemoveMedicine(m.id)}
@@ -1866,6 +1980,7 @@ export const CPPTInputTable: React.FC<CPPTInputTableProps> = ({
                         <div className="not-italic flex flex-wrap gap-1">
                           {item.medicines.map((m, idx) => (
                             <span key={idx} className="font-semibold text-slate-800">
+                              {m.kfaCode ? `[KFA ${m.kfaCode}] ` : ''}
                               {m.drugName} ({m.qty}) {m.signa}{idx < item.medicines.length - 1 ? ',' : ''}
                             </span>
                           ))}

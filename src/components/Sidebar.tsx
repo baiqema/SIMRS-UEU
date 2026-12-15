@@ -2,7 +2,7 @@ import React from 'react';
 import { useApp } from '../context/AppContext';
 import {
   LayoutDashboard, ClipboardList, FileSignature, FileText,
-  FilePenLine, Handshake, Barcode, ShieldAlert, Receipt,
+  Handshake, Barcode, ShieldAlert, Receipt,
   Banknote, Pill, FlaskConical, Radio, Users,
   ShieldCheck, History, BarChart3, BookOpen, Bed, Stethoscope, Contact, Database, FolderOutput, FilePlus2
 } from 'lucide-react';
@@ -37,7 +37,6 @@ export const Sidebar: React.FC = () => {
     {
       group: 'PEMERIKSAAN & CLINICAL',
       items: [
-        { id: 'cppt', label: 'CPPT / Asesmen SOAP', icon: FilePenLine },
         { id: 'rekammedis', label: 'Pemeriksaan Pasien (RME)', icon: Stethoscope },
         { id: 'informedconsent', label: 'Informed Consent', icon: Handshake },
         { id: 'resumemedis', label: 'Resume Medis', icon: FileText }

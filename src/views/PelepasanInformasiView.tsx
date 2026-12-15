@@ -37,12 +37,17 @@ import {
 import {
   HUBUNGAN_PEMOHON_OPTIONS,
   TUJUAN_PELEPASAN_OPTIONS,
-  DOKUMEN_DIMINTA_OPTIONS,
   buildPersyaratanTemplate,
   generateUploadToken,
   getPatientUploadLink,
+  getSelfPengajuanLink,
+  normalizeExternalUrl,
+  isGoogleFormEditUrl,
+  toGoogleFormViewUrl,
   formatDurationMinutes,
-  calculatePelepasanDurationStats
+  calculatePelepasanDurationStats,
+  getPelepasanTimeLimitStatus,
+  isPatientUnder17
 } from '../data/pelepasanInformasiData';
 import { PelepasanUploadPortalModal } from '../components/pelepasan/PelepasanUploadPortalModal';
 import { SuratPelepasanInformasiModal } from '../components/pelepasan/SuratPelepasanInformasiModal';
@@ -55,6 +60,7 @@ type ActiveSubTab = 'register' | 'pengajuan' | 'tracking';
 export const PelepasanInformasiView: React.FC = () => {
   const {
     user,
+    activeClass,
     patients,
     masterDokter,
     pelepasanInformasi,
@@ -108,19 +114,22 @@ export const PelepasanInformasiView: React.FC = () => {
   const [formTanggal, setFormTanggal] = useState(todayStr);
   const [formJam, setFormJam] = useState(nowTimeStr);
   const [formPatientId, setFormPatientId] = useState<string>('');
+  const [formPatientSearch, setFormPatientSearch] = useState<string>('');
+  const [showPatientPicker, setShowPatientPicker] = useState<boolean>(false);
   const [formPatientName, setFormPatientName] = useState<string>('');
   const [formPatientNoRM, setFormPatientNoRM] = useState<string>('');
+  const [formPatientDob, setFormPatientDob] = useState<string>('');
+  const [formIsPasienAnak, setFormIsPasienAnak] = useState<boolean>(false);
   const [formPemohonName, setFormPemohonName] = useState<string>('');
   const [formPemohonDob, setFormPemohonDob] = useState<string>('');
   const [formPemohonPhone, setFormPemohonPhone] = useState<string>('');
   const [formPemohonAddress, setFormPemohonAddress] = useState<string>('');
   const [formHubungan, setFormHubungan] = useState<string>('Pasien Sendiri');
+  const [formPenanggungJawab, setFormPenanggungJawab] = useState<string>('');
+  const [formHubunganPJ, setFormHubunganPJ] = useState<string>('Pasien Sendiri');
   const [formTujuan, setFormTujuan] = useState<TujuanPelepasanInformasi>('Asuransi');
   const [formTujuanLainnya, setFormTujuanLainnya] = useState<string>('');
-  const [formDokumenDiminta, setFormDokumenDiminta] = useState<string[]>([
-    'Formulir Medis Asuransi (Isian DPJP)',
-    'Copy / Print Resume Medis Final'
-  ]);
+  const [formKeperluan, setFormKeperluan] = useState<string>('');
   const [formAlur, setFormAlur] = useState<AlurPelepasanType>('Dengan Dokter (DPJP)');
   const [formDoctorName, setFormDoctorName] = useState<string>(masterDokter[0]?.nama || 'dr. Andika Pratama, Sp.PD');
   const [formPersyaratan, setFormPersyaratan] = useState<PelepasanPersyaratanItem[]>(() =>
@@ -134,6 +143,7 @@ export const PelepasanInformasiView: React.FC = () => {
   const [formAlasanTolak, setFormAlasanTolak] = useState<string>('');
   const [formCatatan, setFormCatatan] = useState<string>('');
   const [customReqInput, setCustomReqInput] = useState<string>('');
+  const [copiedSelfFormLink, setCopiedSelfFormLink] = useState(false);
 
   // Sync subtab when sidebar navigates with params.tab
   useEffect(() => {
@@ -161,35 +171,90 @@ export const PelepasanInformasiView: React.FC = () => {
     setTimeout(() => setToastMsg(null), 3500);
   };
 
+  const syncPersyaratanWithAge = (
+    tujuan: TujuanPelepasanInformasi,
+    dob: string,
+    isAnak: boolean
+  ) => {
+    const template = buildPersyaratanTemplate(tujuan, {
+      patientDob: dob,
+      isPasienAnak: isAnak
+    });
+    setFormPersyaratan(prev =>
+      template.map(item => {
+        const existing = prev.find(p => p.id === item.id);
+        return existing
+          ? {
+              ...item,
+              checked: existing.checked,
+              checkedBy: existing.checkedBy,
+              checkedAt: existing.checkedAt,
+              fileName: existing.fileName,
+              fileSize: existing.fileSize,
+              fileMimeType: existing.fileMimeType,
+              fileDataUrl: existing.fileDataUrl,
+              uploadedBy: existing.uploadedBy,
+              uploadedAt: existing.uploadedAt,
+              validationStatus: existing.validationStatus,
+              validationNote: existing.validationNote,
+              validatedBy: existing.validatedBy,
+              validatedAt: existing.validatedAt
+            }
+          : item;
+      })
+    );
+  };
+
   // Update dynamic requirements & suggested workflow when Tujuan changes
   const handleTujuanChange = (newTujuan: TujuanPelepasanInformasi) => {
     setFormTujuan(newTujuan);
-    setFormPersyaratan(buildPersyaratanTemplate(newTujuan));
+    setFormPersyaratan(
+      buildPersyaratanTemplate(newTujuan, {
+        patientDob: formPatientDob,
+        isPasienAnak: formIsPasienAnak
+      })
+    );
 
     const meta = TUJUAN_PELEPASAN_OPTIONS.find(o => o.value === newTujuan);
     if (meta) {
       setFormAlur(meta.defaultAlur);
     }
-
-    if (newTujuan === 'Asuransi') {
-      setFormDokumenDiminta(['Formulir Medis Asuransi (Isian DPJP)', 'Copy / Print Resume Medis Final']);
-    } else if (newTujuan === 'SKM') {
-      setFormDokumenDiminta(['Surat Keterangan Medis (SKM)']);
-    } else if (newTujuan === 'Visum et Repertum') {
-      setFormDokumenDiminta(['Visum et Repertum (VeR)']);
-    } else if (newTujuan === 'Rujukan / Second Opinion') {
-      setFormDokumenDiminta(['Copy / Print Resume Medis Final', 'Salinan Hasil Laboratorium']);
-    } else {
-      setFormDokumenDiminta(['Copy / Print Resume Medis Final']);
-    }
   };
+
+  const searchedPatients = useMemo(() => {
+    const q = formPatientSearch.trim().toLowerCase();
+    if (!q) return patients.slice(0, 12);
+    return patients
+      .filter(
+        p =>
+          p.name.toLowerCase().includes(q) ||
+          p.noRM.toLowerCase().includes(q) ||
+          (p.nik || '').toLowerCase().includes(q)
+      )
+      .slice(0, 15);
+  }, [patients, formPatientSearch]);
 
   const handleSelectPatient = (pid: string) => {
     setFormPatientId(pid);
+    setShowPatientPicker(false);
     const p = patients.find(item => item.id === pid);
     if (p) {
+      setFormPatientSearch(`${p.noRM} — ${p.name}`);
       setFormPatientName(p.name);
       setFormPatientNoRM(p.noRM);
+      const nextDob = p.dob || '';
+      const nextAnak = isPatientUnder17(nextDob, false);
+      setFormPatientDob(nextDob);
+      setFormIsPasienAnak(nextAnak);
+      syncPersyaratanWithAge(formTujuan, nextDob, nextAnak);
+
+      if (p.guarantor?.name) {
+        setFormPenanggungJawab(p.guarantor.name);
+        setFormHubunganPJ(p.guarantor.relation || 'Keluarga');
+      } else if (formHubungan === 'Pasien Sendiri') {
+        setFormPenanggungJawab(p.name);
+        setFormHubunganPJ('Pasien Sendiri');
+      }
       if (formHubungan === 'Pasien Sendiri') {
         setFormPemohonName(p.name);
         setFormPemohonDob(p.dob || '');
@@ -197,6 +262,18 @@ export const PelepasanInformasiView: React.FC = () => {
         setFormPemohonAddress(p.address || '');
       }
     }
+  };
+
+  const handlePatientDobChange = (nextDob: string) => {
+    setFormPatientDob(nextDob);
+    const nextAnak = isPatientUnder17(nextDob, false);
+    setFormIsPasienAnak(nextAnak);
+    syncPersyaratanWithAge(formTujuan, nextDob, nextAnak);
+  };
+
+  const handleTogglePasienAnak = (nextAnak: boolean) => {
+    setFormIsPasienAnak(nextAnak);
+    syncPersyaratanWithAge(formTujuan, formPatientDob, nextAnak);
   };
 
   const handleHubunganChange = (val: string) => {
@@ -300,15 +377,24 @@ export const PelepasanInformasiView: React.FC = () => {
     setFormTanggal(new Date().toISOString().split('T')[0]);
     setFormJam(new Date().toTimeString().slice(0, 5));
     setFormPatientId('');
+    setFormPatientSearch('');
+    setShowPatientPicker(false);
     setFormPatientName('');
     setFormPatientNoRM('');
+    setFormPatientDob('');
+    setFormIsPasienAnak(false);
     setFormPemohonName('');
     setFormPemohonDob('');
     setFormPemohonPhone('');
     setFormPemohonAddress('');
     setFormHubungan('Pasien Sendiri');
-    handleTujuanChange('Asuransi');
+    setFormPenanggungJawab('');
+    setFormHubunganPJ('Pasien Sendiri');
+    setFormTujuan('Asuransi');
+    setFormPersyaratan(buildPersyaratanTemplate('Asuransi'));
+    setFormAlur('Dengan Dokter (DPJP)');
     setFormTujuanLainnya('');
+    setFormKeperluan('');
     setFormUploadToken(generateUploadToken(freshReg));
     setFormStatus('Menunggu Verifikasi');
     setFormAlasanTolak('');
@@ -369,8 +455,15 @@ export const PelepasanInformasiView: React.FC = () => {
       });
     }
 
-    if (formGformUrl.trim() && typeof window !== 'undefined') {
-      localStorage.setItem('simrs_pelepasan_default_gform_url', formGformUrl.trim());
+    const rawGform = formGformUrl.trim();
+    const normalizedGform = rawGform
+      ? isGoogleFormEditUrl(rawGform)
+        ? toGoogleFormViewUrl(rawGform)
+        : normalizeExternalUrl(rawGform)
+      : '';
+
+    if (normalizedGform && typeof window !== 'undefined') {
+      localStorage.setItem('simrs_pelepasan_default_gform_url', normalizedGform);
     }
 
     const newRec = addPelepasanInformasi({
@@ -380,18 +473,23 @@ export const PelepasanInformasiView: React.FC = () => {
       patientId: formPatientId || undefined,
       patientNoRM: formPatientNoRM.trim() || '-',
       patientName: formPatientName.trim(),
+      patientDob: formPatientDob || undefined,
+      isPasienAnak: formIsPasienAnak,
       pemohonName: formPemohonName.trim(),
       pemohonDob: formPemohonDob,
       pemohonPhone: formPemohonPhone.trim(),
       pemohonAddress: formPemohonAddress.trim(),
       hubunganDenganPasien: formHubungan,
+      penanggungJawab: formPenanggungJawab.trim() || formPemohonName.trim(),
+      hubunganPenanggungJawab: formHubunganPJ,
       tujuan: formTujuan,
       tujuanLainnya: formTujuan === 'Lainnya' ? formTujuanLainnya.trim() : undefined,
-      dokumenDiminta: formDokumenDiminta,
+      keperluanPermohonan: formKeperluan.trim() || undefined,
+      dokumenDiminta: [],
       alurProses: formAlur,
       persyaratan: formPersyaratan,
       uploadToken: formUploadToken || generateUploadToken(formNoRegister),
-      gformUrl: formGformUrl.trim() || undefined,
+      gformUrl: normalizedGform || undefined,
       statusPengajuan: formStatus,
       alasanPenolakan: formStatus === 'Ditolak' ? formAlasanTolak.trim() : undefined,
       currentStage: initialStage,
@@ -492,7 +590,7 @@ export const PelepasanInformasiView: React.FC = () => {
 
   const handleCopyUploadUrl = async (rec: PelepasanInformasiRecord) => {
     try {
-      await navigator.clipboard.writeText(getPatientUploadLink(rec.uploadToken));
+      await navigator.clipboard.writeText(getPatientUploadLink(rec.uploadToken, activeClass?.id));
       setCopiedId(rec.id);
       setTimeout(() => setCopiedId(null), 2000);
     } catch {
@@ -989,7 +1087,35 @@ export const PelepasanInformasiView: React.FC = () => {
               </select>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(getSelfPengajuanLink(activeClass?.id));
+                    setCopiedSelfFormLink(true);
+                    setTimeout(() => setCopiedSelfFormLink(false), 2000);
+                    showToast('success', 'Link Formulir Publik disalin — bisa langsung dibuka semua orang tanpa login.');
+                  } catch {
+                    showToast('error', 'Gagal menyalin link formulir publik.');
+                  }
+                }}
+                className="px-3.5 py-2 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                title="Bagikan link pengisian pengajuan publik untuk semua pemohon tanpa perlu login SIMRS"
+              >
+                {copiedSelfFormLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Link2 className="w-3.5 h-3.5 text-blue-700" />}
+                <span>{copiedSelfFormLink ? 'Link Publik Tersalin' : 'Salin Link Form Publik'}</span>
+              </button>
+              <a
+                href={getSelfPengajuanLink(activeClass?.id)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-2 bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors"
+                title="Buka formulir pengisian pengajuan publik di tab baru"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Buka Form</span>
+              </a>
               <button
                 type="button"
                 onClick={() => setIsPrintRegisterOpen(true)}
@@ -1068,6 +1194,8 @@ export const PelepasanInformasiView: React.FC = () => {
                       const uploadedCount = rec.persyaratan.filter(p => Boolean(p.fileName)).length;
                       const returnedCount = rec.persyaratan.filter(p => p.validationStatus === 'Dikembalikan').length;
                       const stats = calculatePelepasanDurationStats(rec);
+                      const limitInfo = getPelepasanTimeLimitStatus(rec);
+                      const isAnak = isPatientUnder17(rec.patientDob, rec.isPasienAnak);
 
                       return (
                         <tr key={rec.id} className="hover:bg-slate-50/70 transition-colors align-top">
@@ -1076,11 +1204,44 @@ export const PelepasanInformasiView: React.FC = () => {
                             <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
                               {rec.tanggalPengajuan} &bull; {rec.jamPengajuan}
                             </div>
+                            <div
+                              className={`inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded border text-[10px] font-semibold ${
+                                rec.statusPengajuan === 'Ditolak' && limitInfo.isExpired
+                                  ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                  : limitInfo.isNearLimit && rec.statusPengajuan === 'Menunggu Verifikasi'
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                  : 'bg-slate-50 text-slate-600 border-slate-200'
+                              }`}
+                              title={`Batas akhir 7x24 jam: ${limitInfo.deadlineDisplay}`}
+                            >
+                              <Clock className="w-2.5 h-2.5 shrink-0" />
+                              <span>
+                                {rec.statusPengajuan === 'Menunggu Verifikasi'
+                                  ? `Batas 7×24j: ${formatDurationMinutes(limitInfo.remainingMinutes)}`
+                                  : limitInfo.isExpired && rec.statusPengajuan === 'Ditolak'
+                                  ? 'Auto-Tolak > 7×24j'
+                                  : 'Batas 7×24 jam'}
+                              </span>
+                            </div>
                           </td>
 
                           <td className="py-3 px-4">
-                            <div className="font-bold text-slate-900">{rec.patientName}</div>
-                            <div className="text-[11px] text-slate-500 font-mono">No. RM: {rec.patientNoRM}</div>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-bold text-slate-900">{rec.patientName}</span>
+                              {isAnak && (
+                                <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">
+                                  Anak &lt; 17 Thn
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500 font-mono">
+                              No. RM: {rec.patientNoRM && rec.patientNoRM !== '-' ? rec.patientNoRM : 'Opsional (-)'}
+                            </div>
+                            {rec.penanggungJawab && (
+                              <div className="text-[10.5px] text-slate-600 mt-0.5">
+                                PJ: <span className="font-semibold text-slate-800">{rec.penanggungJawab}</span>
+                              </div>
+                            )}
                           </td>
 
                           <td className="py-3 px-4 max-w-[230px]">
@@ -1093,12 +1254,22 @@ export const PelepasanInformasiView: React.FC = () => {
                             <div className="text-[11px] text-slate-500 truncate" title={rec.pemohonAddress}>
                               {rec.pemohonAddress}
                             </div>
+                            {rec.pemohonSubmittedAt && (
+                              <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                                Diisi Mandiri via Link
+                              </span>
+                            )}
                           </td>
 
                           <td className="py-3 px-4">
                             <span className="inline-block px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200 font-bold text-[11px]">
                               {rec.tujuan}
                             </span>
+                            {rec.keperluanPermohonan && (
+                              <div className="text-[10.5px] text-slate-700 mt-1 max-w-[210px] line-clamp-2" title={rec.keperluanPermohonan}>
+                                {rec.keperluanPermohonan}
+                              </div>
+                            )}
                             <div className="mt-1 flex items-center gap-1 text-[11px] font-semibold">
                               {rec.alurProses === 'Pre-Typing / Salinan (Tanpa Dokter)' ? (
                                 <span className="text-emerald-700 flex items-center gap-1">
@@ -1112,11 +1283,6 @@ export const PelepasanInformasiView: React.FC = () => {
                                 </span>
                               )}
                             </div>
-                            {rec.dokumenDiminta.length > 0 && (
-                              <div className="text-[10px] text-slate-500 mt-0.5 line-clamp-2">
-                                {rec.dokumenDiminta.join(', ')}
-                              </div>
-                            )}
                           </td>
 
                           <td className="py-3 px-4">
@@ -1214,7 +1380,60 @@ export const PelepasanInformasiView: React.FC = () => {
       {/* TAB 2: SUBMENU PENGAJUAN PELEPASAN INFORMASI                         */}
       {/* ===================================================================== */}
       {activeTab === 'pengajuan' && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        <div className="space-y-4">
+          {/* Public Self-Service Form Link Card */}
+          <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs font-bold text-blue-950 flex items-center gap-1.5">
+                <Link2 className="w-4 h-4 text-blue-700 shrink-0" />
+                <span>Link Formulir Pengajuan Publik (Alternatif GForm — Bisa Diakses Semua Orang Tanpa Login)</span>
+              </div>
+              <p className="text-[11px] text-blue-900">
+                Bagikan tautan ini ke pasien/pemohon atau mahasiswa. Pemohon dapat mengisi identitas lengkap, tujuan, keperluan, dan mengunggah berkas persyaratan langsung masuk ke Buku Register SIMRS.
+              </p>
+              <div className="font-mono text-[11px] bg-white border border-blue-200 rounded-lg px-2.5 py-1.5 text-slate-700 break-all">
+                {getSelfPengajuanLink(activeClass?.id)}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(getSelfPengajuanLink(activeClass?.id));
+                    setCopiedSelfFormLink(true);
+                    setTimeout(() => setCopiedSelfFormLink(false), 2000);
+                    showToast('success', 'Link Formulir Publik disalin ke clipboard.');
+                  } catch {
+                    showToast('error', 'Gagal menyalin link formulir publik.');
+                  }
+                }}
+                className="px-3.5 py-2 bg-[#0B5ED7] hover:bg-blue-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                {copiedSelfFormLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedSelfFormLink ? 'Link Tersalin' : 'Salin Link Publik'}</span>
+              </button>
+              <a
+                href={getSelfPengajuanLink(activeClass?.id)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 bg-white hover:bg-blue-100 text-blue-800 border border-blue-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Buka Form</span>
+              </a>
+            </div>
+          </div>
+
+          <div className="bg-amber-50/80 border border-amber-200 rounded-2xl px-4 py-3 flex items-start gap-2.5 text-xs text-amber-950">
+            <Clock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+            <div>
+              <strong>Batas Waktu Kelengkapan &amp; Verifikasi Pengajuan: 7×24 Jam (168 Jam).</strong>{' '}
+              Pengajuan dengan status <em>Menunggu Verifikasi</em> yang melewati batas 7×24 jam sejak waktu pengajuan akan otomatis ditolak oleh sistem SIMRS.
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
           {/* Left Form Column (7 cols) */}
           <div className="xl:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -1258,28 +1477,84 @@ export const PelepasanInformasiView: React.FC = () => {
                     className="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono text-slate-800 focus:outline-none focus:border-blue-500"
                   />
                 </div>
-                <div className="sm:col-span-2">
+                <div className="sm:col-span-2 relative">
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Pilih Pasien Terdaftar (Opsional)
+                    Cari Pasien Terdaftar (Opsional — Ketik Nama / No. RM)
                   </label>
-                  <select
-                    disabled={!isEditable}
-                    value={formPatientId}
-                    onChange={e => handleSelectPatient(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-blue-500"
-                  >
-                    <option value="">-- Pilih dari Master Pasien / Isi Manual --</option>
-                    {patients.map(p => (
-                      <option key={p.id} value={p.id}>
-                        {p.noRM} — {p.name}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      disabled={!isEditable}
+                      value={formPatientSearch}
+                      onFocus={() => setShowPatientPicker(true)}
+                      onBlur={() => setTimeout(() => setShowPatientPicker(false), 180)}
+                      onChange={e => {
+                        setFormPatientSearch(e.target.value);
+                        setShowPatientPicker(true);
+                        if (!e.target.value.trim()) {
+                          setFormPatientId('');
+                        }
+                      }}
+                      placeholder="Ketik nama pasien atau No. RM..."
+                      className="w-full pl-8 pr-14 py-2 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-blue-500"
+                    />
+                    {(formPatientSearch || formPatientId) && isEditable && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormPatientId('');
+                          setFormPatientSearch('');
+                          setFormPatientName('');
+                          setFormPatientNoRM('');
+                          setFormPatientDob('');
+                          setFormIsPasienAnak(false);
+                          syncPersyaratanWithAge(formTujuan, '', false);
+                        }}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-500 hover:text-rose-600 px-1.5 py-0.5 rounded bg-slate-100 cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                  {showPatientPicker && isEditable && (
+                    <div className="absolute z-30 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-60 overflow-y-auto divide-y divide-slate-100">
+                      {searchedPatients.length === 0 ? (
+                        <div className="px-3 py-2.5 text-[11px] text-slate-500">
+                          Pasien tidak ditemukan — silakan isi nama pasien secara manual di bawah.
+                        </div>
+                      ) : (
+                        searchedPatients.map(p => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onMouseDown={e => {
+                              e.preventDefault();
+                              handleSelectPatient(p.id);
+                            }}
+                            className="w-full text-left px-3 py-2 hover:bg-blue-50 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-bold text-slate-900 truncate">{p.name}</div>
+                              <div className="text-[10.5px] text-slate-500 font-mono">
+                                RM: {p.noRM} {p.dob ? `• Lhr ${p.dob}` : ''}
+                              </div>
+                            </div>
+                            {isPatientUnder17(p.dob, false) && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+                                Anak &lt; 17 Thn
+                              </span>
+                            )}
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div className="sm:col-span-2">
+                <div>
                   <label className="block font-semibold text-slate-700 mb-1">Nama Pasien *</label>
                   <input
                     type="text"
@@ -1291,17 +1566,40 @@ export const PelepasanInformasiView: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">No. Rekam Medis</label>
+                  <label className="block font-semibold text-slate-700 mb-1">No. Rekam Medis (Opsional)</label>
                   <input
                     type="text"
                     disabled={!isEditable}
                     value={formPatientNoRM}
                     onChange={e => setFormPatientNoRM(e.target.value)}
-                    placeholder="00-01-XX"
+                    placeholder="00-01-XX (boleh dikosongkan)"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono text-slate-800 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Tanggal Lahir Pasien (Opsional)</label>
+                  <input
+                    type="date"
+                    disabled={!isEditable}
+                    value={formPatientDob}
+                    onChange={e => handlePatientDobChange(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono text-slate-800 focus:outline-none focus:border-blue-500"
                   />
                 </div>
               </div>
+
+              <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 text-xs font-semibold text-indigo-950 cursor-pointer">
+                <input
+                  type="checkbox"
+                  disabled={!isEditable}
+                  checked={formIsPasienAnak}
+                  onChange={e => handleTogglePasienAnak(e.target.checked)}
+                  className="rounded border-indigo-300 text-indigo-600"
+                />
+                <span>
+                  Pasien Anak (&lt; 17 Tahun — Syarat identitas memakai KK atau KIA Pasien &amp; KTP Penanggung Jawab, tanpa KTP Pasien)
+                </span>
+              </label>
             </div>
 
             {/* 2. Identitas Pemohon (Ringkas: Tgl Lahir, No HP, Alamat, Hubungan) */}
@@ -1371,6 +1669,32 @@ export const PelepasanInformasiView: React.FC = () => {
                     className="w-full px-3 py-2 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-blue-500"
                   />
                 </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Penanggung Jawab Pasien</label>
+                  <input
+                    type="text"
+                    disabled={!isEditable}
+                    value={formPenanggungJawab}
+                    onChange={e => setFormPenanggungJawab(e.target.value)}
+                    placeholder="Nama penanggung jawab pasien"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Hubungan Penanggung Jawab</label>
+                  <select
+                    disabled={!isEditable}
+                    value={formHubunganPJ}
+                    onChange={e => setFormHubunganPJ(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-blue-500"
+                  >
+                    {HUBUNGAN_PEMOHON_OPTIONS.map(opt => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
 
@@ -1408,38 +1732,19 @@ export const PelepasanInformasiView: React.FC = () => {
                     />
                   </div>
                 )}
-              </div>
 
-              {/* Jenis Dokumen Diminta */}
-              <div className="text-xs">
-                <label className="block font-semibold text-slate-700 mb-1.5">Dokumen Medis yang Diminta</label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                  {DOKUMEN_DIMINTA_OPTIONS.map(doc => {
-                    const active = formDokumenDiminta.includes(doc);
-                    return (
-                      <label
-                        key={doc}
-                        className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors ${
-                          active
-                            ? 'bg-blue-50 border-blue-200 text-blue-900'
-                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          disabled={!isEditable}
-                          checked={active}
-                          onChange={() =>
-                            setFormDokumenDiminta(prev =>
-                              prev.includes(doc) ? prev.filter(d => d !== doc) : [...prev, doc]
-                            )
-                          }
-                          className="rounded border-slate-300 text-blue-600"
-                        />
-                        <span>{doc}</span>
-                      </label>
-                    );
-                  })}
+                <div className="sm:col-span-2">
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Keperluan / Keterangan Permohonan
+                  </label>
+                  <input
+                    type="text"
+                    disabled={!isEditable}
+                    value={formKeperluan}
+                    onChange={e => setFormKeperluan(e.target.value)}
+                    placeholder="Contoh: Klaim asuransi rawat inap / surat izin sekolah / rujukan lanjutan"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-blue-500"
+                  />
                 </div>
               </div>
 
@@ -1617,16 +1922,33 @@ export const PelepasanInformasiView: React.FC = () => {
                 </div>
                 <p className="text-blue-800">
                   Setelah pengajuan disimpan, pasien dapat langsung mengunggah file syarat lewat link token{' '}
-                  <span className="font-mono font-bold">{formUploadToken}</span>, atau diarahkan ke Google Form unit RM jika diisi di bawah:
+                  <span className="font-mono font-bold">{formUploadToken}</span>, atau diarahkan ke Google Form eksternal jika diisi di bawah:
                 </p>
                 <input
                   type="url"
                   disabled={!isEditable}
                   value={formGformUrl}
                   onChange={e => setFormGformUrl(e.target.value)}
-                  placeholder="Opsional: https://docs.google.com/forms/d/..."
+                  placeholder="Opsional: https://docs.google.com/forms/d/.../viewform"
                   className="w-full px-2.5 py-1.5 bg-white border border-blue-200 rounded-lg text-[11px] text-slate-800 outline-none focus:border-blue-500"
                 />
+                {isGoogleFormEditUrl(formGformUrl) && (
+                  <div className="p-2 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      Link berakhir dengan <span className="font-mono font-bold">/edit</span> (hanya pembuat form yang bisa membuka). Ubah ke link responden publik agar semua orang bisa mengisi.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setFormGformUrl(toGoogleFormViewUrl(formGformUrl))}
+                      className="px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer"
+                    >
+                      Ubah ke Link Responden Publik (/viewform)
+                    </button>
+                  </div>
+                )}
+                <p className="text-[10.5px] text-blue-800/80">
+                  Jika menggunakan Google Form eksternal, pastikan setelan Google Form tidak dibatasi hanya untuk domain organisasi dan gunakan tautan <span className="font-mono">/viewform</span>.
+                </p>
               </div>
             </div>
 
@@ -1703,6 +2025,7 @@ export const PelepasanInformasiView: React.FC = () => {
               )}
             </div>
           </div>
+          </div>
         </div>
       )}
 
@@ -1756,6 +2079,7 @@ export const PelepasanInformasiView: React.FC = () => {
             {activeRecord ? (
               (() => {
                 const stats = calculatePelepasanDurationStats(activeRecord);
+                const limitInfo = getPelepasanTimeLimitStatus(activeRecord);
                 const stages = getWorkflowStages(activeRecord.alurProses);
                 const currentIdx = stages.indexOf(activeRecord.currentStage);
 
@@ -1775,12 +2099,36 @@ export const PelepasanInformasiView: React.FC = () => {
                             <span className="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
                               {activeRecord.alurProses}
                             </span>
+                            <span
+                              className={`text-[10.5px] px-2 py-0.5 rounded border font-semibold ${
+                                limitInfo.isExpired && activeRecord.statusPengajuan === 'Ditolak'
+                                  ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                  : limitInfo.isNearLimit && activeRecord.statusPengajuan === 'Menunggu Verifikasi'
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                  : 'bg-blue-50 text-blue-800 border-blue-200'
+                              }`}
+                            >
+                              Batas 7×24 Jam: {limitInfo.deadlineDisplay} &bull; {limitInfo.statusLabel}
+                            </span>
+                            {activeRecord.pemohonSubmittedAt && (
+                              <span className="text-[10.5px] px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
+                                Diisi Mandiri via Link ({activeRecord.pemohonSubmittedAt.replace('T', ' ').substring(0, 16)})
+                              </span>
+                            )}
                           </div>
                           <h2 className="text-base font-bold text-slate-900 mt-1">
-                            {activeRecord.patientName} <span className="font-mono text-xs text-slate-500">({activeRecord.patientNoRM})</span>
+                            {activeRecord.patientName}{' '}
+                            <span className="font-mono text-xs text-slate-500">
+                              ({activeRecord.patientNoRM && activeRecord.patientNoRM !== '-' ? activeRecord.patientNoRM : 'RM Opsional'})
+                            </span>
                           </h2>
                           <p className="text-xs text-slate-600">
                             Pemohon: <strong>{activeRecord.pemohonName}</strong> ({activeRecord.hubunganDenganPasien}) &bull; HP: <span className="font-mono">{activeRecord.pemohonPhone}</span> &bull; Tujuan: <strong>{activeRecord.tujuan}</strong>
+                          </p>
+                          <p className="text-[11px] text-slate-600 mt-0.5">
+                            Penanggung Jawab: <strong>{activeRecord.penanggungJawab || activeRecord.pemohonName}</strong>
+                            {activeRecord.hubunganPenanggungJawab ? ` (${activeRecord.hubunganPenanggungJawab})` : ''}
+                            {activeRecord.keperluanPermohonan ? ` • Keperluan: ${activeRecord.keperluanPermohonan}` : ''}
                           </p>
                         </div>
 
@@ -2052,7 +2400,11 @@ export const PelepasanInformasiView: React.FC = () => {
                         </div>
                         {activeRecord.gformUrl && (
                           <a
-                            href={activeRecord.gformUrl}
+                            href={
+                              isGoogleFormEditUrl(activeRecord.gformUrl)
+                                ? toGoogleFormViewUrl(activeRecord.gformUrl)
+                                : normalizeExternalUrl(activeRecord.gformUrl)
+                            }
                             target="_blank"
                             rel="noopener noreferrer"
                             className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-xl text-[11px] font-bold flex items-center gap-1.5 shrink-0 self-start"
@@ -2073,7 +2425,7 @@ export const PelepasanInformasiView: React.FC = () => {
                             disabled={!isEditable}
                             value={trackingGformUrl}
                             onChange={e => setTrackingGformUrl(e.target.value)}
-                            placeholder="https://docs.google.com/forms/d/..."
+                            placeholder="https://docs.google.com/forms/d/.../viewform"
                             className="w-full px-3 py-1.5 border border-slate-200 rounded-xl text-[11px] text-slate-800 outline-none focus:border-blue-500"
                           />
                         </div>
@@ -2094,10 +2446,23 @@ export const PelepasanInformasiView: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const cleanGform = trackingGformUrl.trim();
-                                  const cleanSub = trackingGformSub.trim();
-                                  if (cleanGform && typeof window !== 'undefined') {
-                                    localStorage.setItem('simrs_pelepasan_default_gform_url', cleanGform);
+                                  const rawGform = trackingGformUrl.trim();
+                                  const cleanGform = rawGform
+                                    ? isGoogleFormEditUrl(rawGform)
+                                      ? toGoogleFormViewUrl(rawGform)
+                                      : normalizeExternalUrl(rawGform)
+                                    : '';
+                                  const cleanSub = trackingGformSub.trim()
+                                    ? normalizeExternalUrl(trackingGformSub.trim())
+                                    : '';
+                                  if (cleanGform) {
+                                    setTrackingGformUrl(cleanGform);
+                                    if (typeof window !== 'undefined') {
+                                      localStorage.setItem('simrs_pelepasan_default_gform_url', cleanGform);
+                                    }
+                                  }
+                                  if (cleanSub) {
+                                    setTrackingGformSub(cleanSub);
                                   }
                                   updatePelepasanInformasi(activeRecord.id, {
                                     gformUrl: cleanGform || undefined,
@@ -2113,6 +2478,23 @@ export const PelepasanInformasiView: React.FC = () => {
                           </div>
                         </div>
                       </div>
+                      {isGoogleFormEditUrl(trackingGformUrl) && (
+                        <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-[11px] text-amber-900 flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            URL Google Form masih memakai tautan <span className="font-mono font-bold">/edit</span> (tidak bisa dibuka responden umum).
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setTrackingGformUrl(toGoogleFormViewUrl(trackingGformUrl))}
+                            className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer"
+                          >
+                            Ubah ke Link Responden Publik (/viewform)
+                          </button>
+                        </div>
+                      )}
+                      <p className="text-[10.5px] text-slate-500">
+                        Catatan akses umum: jika menggunakan Google Form eksternal, pastikan setelan Form tidak dibatasi hanya untuk domain organisasi dan gunakan tautan <span className="font-mono">/viewform</span>.
+                      </p>
                     </div>
 
                     {/* Bottom Two Columns: Checklist Verification + Audit Timeline */}
@@ -2385,6 +2767,9 @@ export const PelepasanInformasiView: React.FC = () => {
                     <td className="border border-slate-300 px-2 py-1">
                       <div className="font-bold">{rec.patientName}</div>
                       <div className="font-mono">{rec.patientNoRM}</div>
+                      {rec.penanggungJawab && (
+                        <div>PJ: {rec.penanggungJawab}</div>
+                      )}
                     </td>
                     <td className="border border-slate-300 px-2 py-1">
                       <div className="font-bold">{rec.pemohonName} ({rec.hubunganDenganPasien})</div>
@@ -2393,6 +2778,7 @@ export const PelepasanInformasiView: React.FC = () => {
                     </td>
                     <td className="border border-slate-300 px-2 py-1">
                       <div className="font-bold">{rec.tujuan}</div>
+                      {rec.keperluanPermohonan && <div>{rec.keperluanPermohonan}</div>}
                       <div>{rec.alurProses}</div>
                     </td>
                     <td className="border border-slate-300 px-2 py-1">
@@ -2412,6 +2798,7 @@ export const PelepasanInformasiView: React.FC = () => {
         isOpen={Boolean(uploadModalRecord)}
         onClose={() => setUploadModalRecordId(null)}
         record={uploadModalRecord}
+        classId={activeClass?.id}
         patient={
           uploadModalRecord
             ? patients.find(

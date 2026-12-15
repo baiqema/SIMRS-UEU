@@ -165,6 +165,7 @@ export interface MedicalRecord {
 
 export interface CPPTMedicineInstruction {
   id?: string;
+  kfaCode?: string;
   drugName: string;
   qty: number | string;
   signa: string;
@@ -268,11 +269,20 @@ export interface Billing {
 }
 
 export interface PharmacyItem {
+  kfaCode?: string;
   drug: string;
   qty: number;
   dose: string;
-  status: 'Dispensed' | 'Pending';
+  status: 'Dispensed' | 'Pending' | 'Diracik' | 'Siap Diambil';
 }
+
+export type PharmacyOrderStatus =
+  | 'Menunggu Diracik'
+  | 'Sedang Diracik'
+  | 'Siap Ambil Obat'
+  | 'Selesai'
+  | 'Pending'
+  | 'Completed';
 
 export interface PharmacyRecord {
   id: string;
@@ -280,7 +290,15 @@ export interface PharmacyRecord {
   items: PharmacyItem[];
   pharmacist: string;
   date: string;
-  status: 'Completed' | 'Pending';
+  status: PharmacyOrderStatus;
+}
+
+export interface ExaminationSavePayload {
+  diagnosis?: string;
+  anamnesis?: string;
+  physicalExam?: string;
+  plan?: string;
+  medicines?: { name: string; dose?: string; timing?: string }[];
 }
 
 export interface LabTestItem {
@@ -673,19 +691,25 @@ export interface PelepasanInformasiRecord {
   patientId?: string;
   patientNoRM: string;
   patientName: string;
+  patientDob?: string;
+  isPasienAnak?: boolean;
   pemohonName: string;
   pemohonDob: string;
   pemohonPhone: string;
   pemohonAddress: string;
   hubunganDenganPasien: string;
+  penanggungJawab?: string;
+  hubunganPenanggungJawab?: string;
   tujuan: TujuanPelepasanInformasi;
   tujuanLainnya?: string;
-  dokumenDiminta: string[];
+  keperluanPermohonan?: string;
+  dokumenDiminta?: string[];
   alurProses: AlurPelepasanType;
   persyaratan: PelepasanPersyaratanItem[];
   uploadToken: string;
   gformUrl?: string;
   gformSubmissionLink?: string;
+  pemohonSubmittedAt?: string;
   statusPengajuan: StatusPengajuanPelepasan;
   alasanPenolakan?: string;
   currentStage: TahapTrackingPelepasan;
