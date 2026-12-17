@@ -200,8 +200,14 @@ export const ProfilPasienKomprehensifModal: React.FC<ProfilPasienKomprehensifMod
                     <span className="font-mono font-semibold text-slate-800">{patient.nik}</span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block text-[10px]">Tanggal Lahir / Usia</span>
-                    <span className="text-slate-800">{patient.dob} ({calculateAge(patient.dob)})</span>
+                    <span className="text-slate-400 block text-[10px]">Nama Ibu Kandung</span>
+                    <span className="font-semibold text-slate-800">{patient.motherName || '-'}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Tempat, Tanggal Lahir / Usia</span>
+                    <span className="text-slate-800">
+                      {patient.birthPlace ? `${patient.birthPlace}, ` : ''}{patient.dob} ({calculateAge(patient.dob)})
+                    </span>
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[10px]">Jenis Kelamin</span>
@@ -210,18 +216,48 @@ export const ProfilPasienKomprehensifModal: React.FC<ProfilPasienKomprehensifMod
                     </span>
                   </div>
                   <div>
+                    <span className="text-slate-400 block text-[10px]">Suku</span>
+                    <span className="font-semibold text-slate-800">{patient.ethnicity || '-'}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Bahasa yang Dikuasai</span>
+                    <span className="font-semibold text-slate-800">{patient.language || 'Bahasa Indonesia'}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Agama</span>
+                    <span className="text-slate-800">{patient.religion || '-'}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Status Pernikahan</span>
+                    <span className="text-slate-800">{patient.maritalStatus || '-'}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Pendidikan</span>
+                    <span className="text-slate-800">{patient.education || '-'}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Pekerjaan</span>
+                    <span className="text-slate-800">{patient.occupation || '-'}</span>
+                  </div>
+                  <div>
                     <span className="text-slate-400 block text-[10px]">Golongan Darah</span>
                     <span className="font-bold text-rose-600">{patient.bloodType || 'Tidak Diketahui'}</span>
                   </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">No. Telepon Seluler / Rumah</span>
+                    <span className="font-mono text-slate-800">
+                      {patient.phone || '-'}{patient.homePhone ? ` / ${patient.homePhone}` : ''}
+                    </span>
+                  </div>
                   <div className="col-span-2">
-                    <span className="text-slate-400 block text-[10px]">Alamat Domisili KTP</span>
-                    <span className="text-slate-800">{patient.addressStreet || patient.address || 'DKI Jakarta'}</span>
+                    <span className="text-slate-400 block text-[10px]">Alamat KTP / Domisili</span>
+                    <span className="text-slate-800">
+                      {patient.addressStreet || patient.address || 'DKI Jakarta'}
+                      {(patient.rt || patient.rw) ? `, RT ${patient.rt || '000'}/RW ${patient.rw || '000'}` : ''}
+                      {patient.postalCode ? ` (${patient.postalCode})` : ''}
+                    </span>
                   </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">No. Telepon / HP</span>
-                    <span className="font-mono text-slate-800">{patient.phone || '-'}</span>
-                  </div>
-                  <div>
+                  <div className="col-span-2">
                     <span className="text-slate-400 block text-[10px]">Riwayat Alergi</span>
                     <span className="font-bold text-rose-700">{patient.allergy || 'Tidak Ada Alergi'}</span>
                   </div>

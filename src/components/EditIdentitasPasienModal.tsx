@@ -3,6 +3,18 @@ import { Modal } from './Modal';
 import { Patient } from '../types';
 import { User, Save, ShieldCheck, Phone, MapPin, Calendar, HeartPulse, AlertCircle } from 'lucide-react';
 import Swal from 'sweetalert2';
+import {
+  MASTER_SUKU_INDONESIA,
+  MASTER_BAHASA_PASIEN,
+  KMK_AGAMA_OPTIONS,
+  KMK_PENDIDIKAN_OPTIONS,
+  KMK_PEKERJAAN_OPTIONS,
+  KMK_STATUS_PERNIKAHAN_OPTIONS,
+  normalizeAgama,
+  normalizeStatusPernikahan,
+  normalizePendidikan,
+  normalizePekerjaan
+} from '../data/sukuBahasaData';
 
 interface EditIdentitasPasienModalProps {
   isOpen: boolean;
@@ -19,11 +31,25 @@ export const EditIdentitasPasienModal: React.FC<EditIdentitasPasienModalProps> =
 }) => {
   const [name, setName] = useState('');
   const [nik, setNik] = useState('');
+  const [birthPlace, setBirthPlace] = useState('');
   const [dob, setDob] = useState('');
   const [gender, setGender] = useState('1');
   const [motherName, setMotherName] = useState('');
+  const [religion, setReligion] = useState('Islam');
+  const [ethnicity, setEthnicity] = useState('');
+  const [ethnicityCustom, setEthnicityCustom] = useState('');
+  const [language, setLanguage] = useState('Bahasa Indonesia');
+  const [languageCustom, setLanguageCustom] = useState('');
+  const [education, setEducation] = useState('3: SLTA sederajat');
+  const [occupation, setOccupation] = useState('4: Pegawai Swasta/Wirausaha');
+  const [occupationCustom, setOccupationCustom] = useState('');
+  const [maritalStatus, setMaritalStatus] = useState('1: Belum Kawin');
   const [phone, setPhone] = useState('');
+  const [homePhone, setHomePhone] = useState('');
   const [address, setAddress] = useState('');
+  const [rt, setRt] = useState('');
+  const [rw, setRw] = useState('');
+  const [postalCode, setPostalCode] = useState('');
   const [bloodType, setBloodType] = useState('O');
   const [insuranceType, setInsuranceType] = useState<'BPJS' | 'Umum' | 'Asuransi'>('Umum');
   const [noBPJS, setNoBPJS] = useState('');
@@ -33,6 +59,7 @@ export const EditIdentitasPasienModal: React.FC<EditIdentitasPasienModalProps> =
     if (patient) {
       setName(patient.name || '');
       setNik(patient.nik || '');
+      setBirthPlace(patient.birthPlace || '');
       setDob(patient.dob || '');
       const g = (patient.gender || '').toLowerCase();
       setGender(
@@ -41,8 +68,34 @@ export const EditIdentitasPasienModal: React.FC<EditIdentitasPasienModalProps> =
         '1'
       );
       setMotherName(patient.motherName || '');
+      setReligion(normalizeAgama(patient.religion));
+      if (patient.ethnicity) {
+        const inMaster = MASTER_SUKU_INDONESIA.includes(patient.ethnicity);
+        setEthnicity(inMaster ? patient.ethnicity : 'Lainnya');
+        setEthnicityCustom(inMaster ? '' : patient.ethnicity);
+      } else {
+        setEthnicity('');
+        setEthnicityCustom('');
+      }
+      if (patient.language) {
+        const inMasterLang = MASTER_BAHASA_PASIEN.includes(patient.language);
+        setLanguage(inMasterLang ? patient.language : 'Lainnya');
+        setLanguageCustom(inMasterLang ? '' : patient.language);
+      } else {
+        setLanguage('Bahasa Indonesia');
+        setLanguageCustom('');
+      }
+      setEducation(normalizePendidikan(patient.education));
+      const normJob = normalizePekerjaan(patient.occupation);
+      setOccupation(normJob.option);
+      setOccupationCustom(normJob.custom);
+      setMaritalStatus(normalizeStatusPernikahan(patient.maritalStatus));
       setPhone(patient.phone || '');
+      setHomePhone(patient.homePhone || '');
       setAddress(patient.addressStreet || patient.address || '');
+      setRt(patient.rt || '');
+      setRw(patient.rw || '');
+      setPostalCode(patient.postalCode || '');
       setBloodType(patient.bloodType || 'O');
       setInsuranceType(patient.insuranceType || (patient.noBPJS && patient.noBPJS !== '-' ? 'BPJS' : 'Umum'));
       setNoBPJS(patient.noBPJS && patient.noBPJS !== '-' ? patient.noBPJS : '');
@@ -76,15 +129,30 @@ export const EditIdentitasPasienModal: React.FC<EditIdentitasPasienModalProps> =
       return;
     }
 
+    const resolvedEthnicity = ethnicity === 'Lainnya' ? (ethnicityCustom.trim() || patient.ethnicity) : (ethnicity || patient.ethnicity);
+    const resolvedLanguage = language === 'Lainnya' ? (languageCustom.trim() || 'Bahasa Indonesia') : language;
+    const resolvedOccupation = occupation === '5: Lain-lain' ? (occupationCustom.trim() || '5: Lain-lain') : occupation;
+
     const updates: Partial<Patient> = {
       name: trimmedName,
       nik: nik.trim() || patient.nik,
+      birthPlace: birthPlace.trim() || patient.birthPlace,
       dob: dob || patient.dob,
       gender: gender === '1' ? '1' : '2',
       motherName: motherName.trim() || patient.motherName,
+      religion,
+      ethnicity: resolvedEthnicity,
+      language: resolvedLanguage,
+      education,
+      occupation: resolvedOccupation,
+      maritalStatus,
       phone: phone.trim() || patient.phone,
+      homePhone: homePhone.trim() || undefined,
       address: address.trim() || patient.address,
       addressStreet: address.trim() || patient.addressStreet,
+      rt: rt.trim() || undefined,
+      rw: rw.trim() || undefined,
+      postalCode: postalCode.trim() || undefined,
       bloodType,
       insuranceType,
       noBPJS: noBPJS.trim() || (insuranceType === 'BPJS' ? patient.noBPJS : '-'),
@@ -219,17 +287,153 @@ export const EditIdentitasPasienModal: React.FC<EditIdentitasPasienModalProps> =
             </div>
           </div>
 
-          {/* 4. Nomor HP & Alamat */}
+          {/* 3.5 Tempat Lahir, Suku, Bahasa & Agama */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">Tempat Lahir</label>
+              <input
+                type="text"
+                value={birthPlace}
+                onChange={e => setBirthPlace(e.target.value)}
+                placeholder="Kota/Kabupaten tempat lahir"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:border-blue-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">Agama</label>
+              <select
+                value={religion}
+                onChange={e => setReligion(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:border-blue-600"
+              >
+                {KMK_AGAMA_OPTIONS.map(opt => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">Suku</label>
+              <select
+                value={ethnicity}
+                onChange={e => setEthnicity(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:border-blue-600"
+              >
+                <option value="">-- Pilih Suku --</option>
+                {MASTER_SUKU_INDONESIA.map(sk => (
+                  <option key={sk} value={sk}>{sk}</option>
+                ))}
+                <option value="Lainnya">Lainnya (Ketik Manual)</option>
+              </select>
+              {ethnicity === 'Lainnya' && (
+                <input
+                  type="text"
+                  value={ethnicityCustom}
+                  onChange={e => setEthnicityCustom(e.target.value)}
+                  placeholder="Ketik nama suku..."
+                  className="w-full mt-1 px-2.5 py-1.5 bg-white border border-blue-300 rounded-xl text-xs font-medium"
+                />
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">Bahasa yang Dikuasai</label>
+              <select
+                value={language}
+                onChange={e => setLanguage(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:border-blue-600"
+              >
+                {MASTER_BAHASA_PASIEN.map(b => (
+                  <option key={b} value={b}>{b}</option>
+                ))}
+                <option value="Lainnya">Lainnya (Ketik Manual)</option>
+              </select>
+              {language === 'Lainnya' && (
+                <input
+                  type="text"
+                  value={languageCustom}
+                  onChange={e => setLanguageCustom(e.target.value)}
+                  placeholder="Ketik bahasa..."
+                  className="w-full mt-1 px-2.5 py-1.5 bg-white border border-blue-300 rounded-xl text-xs font-medium"
+                />
+              )}
+            </div>
+          </div>
+
+          {/* 3.6 Pendidikan, Pekerjaan & Status Pernikahan */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">Pendidikan</label>
+              <select
+                value={education}
+                onChange={e => setEducation(e.target.value)}
+                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium"
+              >
+                {KMK_PENDIDIKAN_OPTIONS.map(opt => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">Pekerjaan</label>
+              <select
+                value={occupation}
+                onChange={e => setOccupation(e.target.value)}
+                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium"
+              >
+                {KMK_PEKERJAAN_OPTIONS.map(opt => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+              {occupation === '5: Lain-lain' && (
+                <input
+                  type="text"
+                  value={occupationCustom}
+                  onChange={e => setOccupationCustom(e.target.value)}
+                  placeholder="Ketik pekerjaan..."
+                  className="w-full mt-1 px-2 py-1 bg-white border border-blue-300 rounded-xl text-xs font-medium"
+                />
+              )}
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">Status Pernikahan</label>
+              <select
+                value={maritalStatus}
+                onChange={e => setMaritalStatus(e.target.value)}
+                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium"
+              >
+                {KMK_STATUS_PERNIKAHAN_OPTIONS.map(opt => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* 4. Nomor HP, Telepon Rumah & Alergi */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
               <label className="block text-xs font-bold text-slate-800 mb-1">
-                No. HP / Telepon
+                No. HP / Seluler
               </label>
               <input
                 type="text"
                 value={phone}
                 onChange={e => setPhone(e.target.value)}
                 placeholder="Contoh: 081234567890"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:border-blue-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">
+                No. Telepon Rumah
+              </label>
+              <input
+                type="text"
+                value={homePhone}
+                onChange={e => setHomePhone(e.target.value)}
+                placeholder="Contoh: 0215361234"
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:border-blue-600"
               />
             </div>
@@ -248,17 +452,52 @@ export const EditIdentitasPasienModal: React.FC<EditIdentitasPasienModalProps> =
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-slate-800 mb-1">
-              Alamat Lengkap Domisili / KTP
-            </label>
-            <textarea
-              rows={2}
-              value={address}
-              onChange={e => setAddress(e.target.value)}
-              placeholder="Alamat lengkap pasien beserta RT / RW"
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:border-blue-600"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <div className="sm:col-span-6">
+              <label className="block text-xs font-bold text-slate-800 mb-1">
+                Alamat Lengkap Domisili / KTP
+              </label>
+              <textarea
+                rows={2}
+                value={address}
+                onChange={e => setAddress(e.target.value)}
+                placeholder="Nama jalan & nomor rumah"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:border-blue-600"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-bold text-slate-800 mb-1">RT</label>
+              <input
+                type="text"
+                value={rt}
+                onChange={e => setRt(e.target.value.replace(/\D/g, ''))}
+                maxLength={3}
+                placeholder="001"
+                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-bold text-slate-800 mb-1">RW</label>
+              <input
+                type="text"
+                value={rw}
+                onChange={e => setRw(e.target.value.replace(/\D/g, ''))}
+                maxLength={3}
+                placeholder="002"
+                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-bold text-slate-800 mb-1">Kode Pos</label>
+              <input
+                type="text"
+                value={postalCode}
+                onChange={e => setPostalCode(e.target.value.replace(/\D/g, ''))}
+                maxLength={5}
+                placeholder="11510"
+                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono"
+              />
+            </div>
           </div>
 
           {/* 5. Jenis Penjamin & No. Kartu BPJS */}

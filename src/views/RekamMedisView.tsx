@@ -965,6 +965,48 @@ export const RekamMedisView: React.FC = () => {
                       <div className="text-[10px] text-slate-400 font-bold uppercase">NIK KTP</div>
                       <div className="font-mono font-bold text-slate-700">{selectedPatient?.nik}</div>
                     </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <div className="text-[10px] text-slate-400 font-bold uppercase">Nama Ibu Kandung</div>
+                        <div className="font-semibold text-slate-800">{selectedPatient?.motherName || '-'}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-400 font-bold uppercase">Tempat / Tgl Lahir</div>
+                        <div className="text-slate-700">
+                          {selectedPatient?.birthPlace ? `${selectedPatient.birthPlace}, ` : ''}{selectedPatient?.dob || '-'}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <div className="text-[10px] text-slate-400 font-bold uppercase">Suku</div>
+                        <div className="font-semibold text-slate-800">{selectedPatient?.ethnicity || '-'}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-400 font-bold uppercase">Bahasa Dikuasai</div>
+                        <div className="font-semibold text-slate-800">{selectedPatient?.language || 'Bahasa Indonesia'}</div>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <div className="text-[10px] text-slate-400 font-bold uppercase">Agama</div>
+                        <div className="text-slate-700">{selectedPatient?.religion || '-'}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-400 font-bold uppercase">Status Pernikahan</div>
+                        <div className="text-slate-700">{selectedPatient?.maritalStatus || '-'}</div>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <div className="text-[10px] text-slate-400 font-bold uppercase">Pendidikan</div>
+                        <div className="text-slate-700">{selectedPatient?.education || '-'}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-400 font-bold uppercase">Pekerjaan</div>
+                        <div className="text-slate-700">{selectedPatient?.occupation || '-'}</div>
+                      </div>
+                    </div>
                     <div>
                       <div className="text-[10px] text-slate-400 font-bold uppercase">Alamat Domisili</div>
                       <div className="text-slate-700 leading-relaxed">{selectedPatient?.address}</div>

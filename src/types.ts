@@ -80,7 +80,38 @@ export interface Patient {
   subDistrict?: string;
   addressStreet?: string;
   guarantor?: GuarantorInfo;
+  otherIdentityNumber?: string;
+  nationalityStatus?: 'WNI' | 'WNA';
+  birthPlace?: string;
+  religion?: string;
+  ethnicity?: string;
+  language?: string;
+  rt?: string;
+  rw?: string;
+  postalCode?: string;
+  domicileSameAsKtp?: boolean;
+  domicileAddress?: string;
+  domicileRt?: string;
+  domicileRw?: string;
+  domicileSubDistrict?: string;
+  domicileDistrict?: string;
+  domicileRegency?: string;
+  domicilePostalCode?: string;
+  domicileProvince?: string;
+  domicileCountry?: string;
+  homePhone?: string;
+  email?: string;
+  education?: string;
+  occupation?: string;
+  maritalStatus?: string;
+  isUnknownPatient?: boolean;
+  estimatedAgeRange?: string;
+  foundLocation?: string;
+  foundDate?: string;
+  escortName?: string;
+  escortPhone?: string;
   motherNoRM?: string;
+  motherNik?: string;
   motherName?: string;
   birthWeight?: number | string;
   birthLength?: number | string;
@@ -123,6 +154,12 @@ export interface Registration {
     approvedAt?: string;
     reason?: string;
   };
+  escortName?: string;
+  escortPhone?: string;
+  isUnknownPatient?: boolean;
+  estimatedAgeRange?: string;
+  foundLocation?: string;
+  foundDate?: string;
 }
 
 export interface GeneralConsent {

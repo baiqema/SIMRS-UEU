@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { SirsRl31Row } from '../../data/sirsRl3Data';
-import { SlidersHorizontal, CheckCircle2, AlertTriangle, Info } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 
 interface BarberJohnsonChartProps {
   rows: SirsRl31Row[];
@@ -313,100 +313,12 @@ export const BarberJohnsonChart: React.FC<BarberJohnsonChartProps> = ({
   const xTicks = Array.from({ length: xMax + 1 }, (_, i) => i);
   const yTicks = Array.from({ length: Math.floor(yMax / 3) + 1 }, (_, i) => i * 3);
 
-  const legendEntries: Array<{
-    id: string;
-    label: string;
-    shortDesc: string;
-    color: string;
-    swatchType: 'solid' | 'dashed' | 'dot' | 'area';
-  }> = [
-    {
-      id: 'active-bor',
-      label: `Garis BOR (${activeRow.bor.toFixed(1)}%)`,
-      shortDesc: 'Biru solid — kemiringan rasio hunian tempat tidur',
-      color: '#0B5ED7',
-      swatchType: 'solid'
-    },
-    {
-      id: 'active-alos',
-      label: `Garis ALOS (${activeRow.alos.toFixed(1)} hr)`,
-      shortDesc: 'Hijau horizontal — rata-rata lama rawat inap',
-      color: '#059669',
-      swatchType: 'solid'
-    },
-    {
-      id: 'active-toi',
-      label: `Garis TOI (${activeRow.toi.toFixed(1)} hr)`,
-      shortDesc: 'Oranye vertikal — lama tempat tidur kosong',
-      color: '#d97706',
-      swatchType: 'solid'
-    },
-    {
-      id: 'active-bto',
-      label: `Garis BTO (${activeRow.bto.toFixed(2)}x)`,
-      shortDesc: 'Ungu diagonal — produktivitas pemakaian tempat tidur',
-      color: '#9333ea',
-      swatchType: 'solid'
-    },
-    {
-      id: 'active-point',
-      label: 'Titik Potong 4 Parameter',
-      shortDesc: checks.insideEfficiencyBox
-        ? 'Titik hijau — lokasi pertemuan di dalam daerah efisien'
-        : 'Titik merah — lokasi pertemuan di luar daerah efisien',
-      color: checks.insideEfficiencyBox ? '#059669' : '#e11d48',
-      swatchType: 'dot'
-    },
-    {
-      id: 'efficiency-zone',
-      label: 'Area Daerah Efisiensi',
-      shortDesc: 'Arsiran hijau — TOI 1–3 hr, BOR 75–85%, BTO ≥30x/thn',
-      color: '#10b981',
-      swatchType: 'area'
-    },
-    {
-      id: 'ref-bor-85',
-      label: 'Garis Batas BOR 85%',
-      shortDesc: 'Oranye putus-putus — batas atas ideal hunian TT',
-      color: '#d97706',
-      swatchType: 'dashed'
-    },
-    {
-      id: 'ref-bor-75',
-      label: 'Garis Batas BOR 75%',
-      shortDesc: 'Biru muda putus-putus — batas bawah efisiensi BJ',
-      color: '#0284c7',
-      swatchType: 'dashed'
-    },
-    {
-      id: 'ref-bor-60',
-      label: 'Garis Batas BOR 60%',
-      shortDesc: 'Abu-abu putus-putus — batas minimal standar Kemenkes',
-      color: '#64748b',
-      swatchType: 'dashed'
-    },
-    {
-      id: 'ref-toi-1',
-      label: 'Batas TOI 1 – 3 Hari',
-      shortDesc: 'Hijau putus-putus vertikal — rentang TOI efisien',
-      color: '#059669',
-      swatchType: 'dashed'
-    },
-    {
-      id: 'ref-bto-30',
-      label: 'Batas BTO 30x/Tahun',
-      shortDesc: 'Ungu putus-putus diagonal — batas ALOS + TOI = 12',
-      color: '#7c3aed',
-      swatchType: 'dashed'
-    }
-  ];
-
   // Dynamic tooltip placement inside SVG
   const renderSvgTooltip = () => {
     if (!activeInspection || activeInspection.svgX === undefined || activeInspection.svgY === undefined) {
       return null;
     }
-    const tipW = 228;
+    const tipW = 246;
     const tipH = 54;
     const rawX = activeInspection.svgX + 12;
     const tx = rawX + tipW > svgW - 8 ? Math.max(margin.left + 4, activeInspection.svgX - tipW - 12) : rawX;
@@ -427,17 +339,19 @@ export const BarberJohnsonChart: React.FC<BarberJohnsonChartProps> = ({
         />
         <circle cx="13" cy="15" r="4.5" fill={activeInspection.color} stroke="#ffffff" strokeWidth="1.2" />
         <text x="23" y="18" fontSize="9.5" fontWeight="700" fill="#ffffff">
-          {activeInspection.title.length > 34
-            ? `${activeInspection.title.slice(0, 33)}…`
+          {activeInspection.title.length > 36
+            ? `${activeInspection.title.slice(0, 35)}…`
             : activeInspection.title}
         </text>
         <text x="10" y="33" fontSize="8.5" fill="#cbd5e1">
-          {activeInspection.valueText.length > 42
-            ? `${activeInspection.valueText.slice(0, 41)}…`
+          {activeInspection.valueText.length > 44
+            ? `${activeInspection.valueText.slice(0, 43)}…`
             : activeInspection.valueText}
         </text>
         <text x="10" y="45" fontSize="8" fill="#94a3b8">
-          {activeInspection.kind}: arahkan kursor / klik keterangan di samping
+          {activeInspection.description.length > 48
+            ? `${activeInspection.description.slice(0, 47)}…`
+            : activeInspection.description}
         </text>
       </g>
     );
@@ -453,7 +367,7 @@ export const BarberJohnsonChart: React.FC<BarberJohnsonChartProps> = ({
             {periodLabel ? <span className="ml-2 text-xs font-semibold text-blue-700">({periodLabel})</span> : null}
           </h3>
           <p className="text-xs text-slate-600 mt-0.5">
-            Arahkan kursor ke garis, area, atau titik pada grafik untuk melihat keterangan detailnya, atau cek daftar warna di samping.
+            Arahkan kursor ke garis, area, atau titik pada grafik untuk melihat nilai dan keterangannya.
           </p>
         </div>
 
@@ -496,10 +410,14 @@ export const BarberJohnsonChart: React.FC<BarberJohnsonChartProps> = ({
         </div>
       )}
 
-      {/* Main Content: SVG Graph (Left) + Color Legend, Analysis & Controls (Right) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      {/* Main Content: SVG Graph (full width by default, split when calculator active) */}
+      <div className={simMode ? 'grid grid-cols-1 xl:grid-cols-12 gap-5 items-start' : 'w-full'}>
         {/* SVG Barber-Johnson Canvas */}
-        <div className="xl:col-span-7 bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-2xs space-y-3">
+        <div
+          className={`${
+            simMode ? 'xl:col-span-8' : 'w-full max-w-4xl mx-auto'
+          } bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-2xs`}
+        >
           <svg
             viewBox={`0 0 ${svgW} ${svgH}`}
             className="w-full h-auto select-none font-sans"
@@ -1024,130 +942,11 @@ export const BarberJohnsonChart: React.FC<BarberJohnsonChartProps> = ({
               ALOS / AvLOS — Lama Rawat Rata-rata (Hari)
             </text>
           </svg>
-
-          {/* Live Hover / Inspection Description Box right under SVG */}
-          <div
-            className="rounded-xl border px-3.5 py-2.5 text-xs transition-colors flex items-start justify-between gap-3"
-            style={{
-              backgroundColor: activeInspection ? '#f8fafc' : '#f1f5f9',
-              borderColor: activeInspection ? activeInspection.color : '#e2e8f0'
-            }}
-          >
-            {activeInspection ? (
-              <>
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <span
-                    className="w-3.5 h-3.5 rounded-full shrink-0 mt-0.5 border border-white shadow-2xs"
-                    style={{ backgroundColor: activeInspection.color }}
-                  />
-                  <div className="min-w-0">
-                    <div className="font-bold text-slate-900 flex items-center gap-2 flex-wrap">
-                      <span>{activeInspection.title}</span>
-                      <span className="font-mono text-[11px] font-semibold text-slate-600">
-                        {activeInspection.valueText}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">
-                      {activeInspection.description}
-                    </p>
-                  </div>
-                </div>
-                {pinnedId && (
-                  <button
-                    type="button"
-                    onClick={() => setPinnedId(null)}
-                    className="text-[11px] font-bold text-slate-500 hover:text-slate-800 shrink-0 cursor-pointer"
-                  >
-                    Reset
-                  </button>
-                )}
-              </>
-            ) : (
-              <div className="flex items-center gap-2 text-[11px] text-slate-600">
-                <Info className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                <span>
-                  Arahkan kursor ke garis berwarna, garis putus-putus, area hijau, atau titik pada grafik (atau klik keterangan warna di samping) untuk mengecek arti dan nilainya.
-                </span>
-              </div>
-            )}
-          </div>
         </div>
 
-        {/* Right Side Panel: Legend Colors + Controls + Parameter Breakdown */}
-        <div className="xl:col-span-5 space-y-3.5 text-xs">
-          {/* Interactive Color Legend Card RIGHT BESIDE THE CHART */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-2.5">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-              <div className="font-bold text-slate-900">
-                Keterangan Warna Garis &amp; Titik (Arahkan / Klik untuk Cek)
-              </div>
-            </div>
-
-            <div className="space-y-1 max-h-[260px] overflow-y-auto pr-1">
-              {legendEntries.map(entry => {
-                const active = isHighlighted(entry.id);
-                return (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    onMouseEnter={() => {
-                      if (elementCatalog[entry.id]) setHoveredInfo(elementCatalog[entry.id]);
-                    }}
-                    onMouseLeave={() => setHoveredInfo(null)}
-                    onClick={() => setPinnedId(prev => (prev === entry.id ? null : entry.id))}
-                    className={`w-full text-left px-2.5 py-1.5 rounded-xl border transition-all flex items-start gap-2.5 cursor-pointer ${
-                      active
-                        ? 'bg-blue-50/70 border-blue-400 shadow-2xs'
-                        : 'bg-slate-50/60 border-transparent hover:bg-slate-100 hover:border-slate-200'
-                    }`}
-                  >
-                    {/* Color Swatch */}
-                    <span className="w-6 h-4 flex items-center justify-center shrink-0 mt-0.5">
-                      {entry.swatchType === 'solid' && (
-                        <span
-                          className="w-5 h-1 rounded-full inline-block"
-                          style={{ backgroundColor: entry.color }}
-                        />
-                      )}
-                      {entry.swatchType === 'dashed' && (
-                        <span
-                          className="w-5 border-t-2 border-dashed inline-block"
-                          style={{ borderColor: entry.color }}
-                        />
-                      )}
-                      {entry.swatchType === 'dot' && (
-                        <span
-                          className="w-3.5 h-3.5 rounded-full border-2 border-white shadow-2xs inline-block"
-                          style={{ backgroundColor: entry.color }}
-                        />
-                      )}
-                      {entry.swatchType === 'area' && (
-                        <span
-                          className="w-4 h-3.5 rounded-xs border inline-block"
-                          style={{
-                            backgroundColor: 'rgba(16, 185, 129, 0.22)',
-                            borderColor: entry.color
-                          }}
-                        />
-                      )}
-                    </span>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="font-bold text-slate-900 leading-tight text-[11px]">
-                        {entry.label}
-                      </div>
-                      <div className="text-[10.5px] text-slate-600 leading-tight mt-0.5">
-                        {entry.shortDesc}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Interactive Calculator Inputs */}
-          {simMode && (
+        {/* Interactive Calculator Inputs (only in Calculator mode) */}
+        {simMode && (
+          <div className="xl:col-span-4 space-y-3.5 text-xs">
             <div className="bg-white border border-blue-200 rounded-2xl p-4 shadow-2xs space-y-3">
               <div className="font-bold text-blue-900 flex items-center gap-1.5">
                 <SlidersHorizontal className="w-4 h-4" />
@@ -1205,102 +1004,8 @@ export const BarberJohnsonChart: React.FC<BarberJohnsonChartProps> = ({
                 </div>
               </div>
             </div>
-          )}
-
-          {/* Efficiency Interpretation Card */}
-          <div
-            className={`rounded-2xl border p-4 space-y-2 ${
-              checks.tone === 'emerald'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
-                : checks.tone === 'amber'
-                ? 'bg-amber-50 border-amber-200 text-amber-950'
-                : 'bg-rose-50 border-rose-200 text-rose-950'
-            }`}
-          >
-            <div className="flex items-start gap-2">
-              {checks.tone === 'emerald' ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              ) : (
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              )}
-              <div>
-                <div className="font-bold">
-                  Status Efisiensi: {activeRow.jenisPelayanan}
-                </div>
-                <p className="text-[11px] mt-0.5 leading-relaxed">{checks.summary}</p>
-              </div>
-            </div>
           </div>
-
-          {/* 4 Parameter Breakdown Table with Color Swatches */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-2.5">
-            <div className="font-bold text-slate-800 border-b border-slate-100 pb-2">
-              Rincian 4 Parameter Barber-Johnson (Periode t = {effectivePeriod} Hari)
-            </div>
-
-            <table className="w-full text-[11px] border-collapse">
-              <thead>
-                <tr className="text-slate-500 border-b border-slate-200 text-left">
-                  <th className="py-1.5">Indikator &amp; Warna Garis</th>
-                  <th className="py-1.5 text-right">Nilai Hitung</th>
-                  <th className="py-1.5 text-right">Standar BJ</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
-                <tr>
-                  <td className="py-2 font-sans font-semibold text-slate-800">
-                    <span className="inline-flex items-center gap-2">
-                      <span className="w-3 h-1 rounded-full bg-[#0B5ED7] inline-block shrink-0" />
-                      BOR (Bed Occupancy Rate)
-                    </span>
-                  </td>
-                  <td className="py-2 text-right font-bold text-blue-800">{activeRow.bor.toFixed(1)}%</td>
-                  <td className="py-2 text-right text-slate-600">75 – 85%</td>
-                </tr>
-                <tr>
-                  <td className="py-2 font-sans font-semibold text-slate-800">
-                    <span className="inline-flex items-center gap-2">
-                      <span className="w-3 h-1 rounded-full bg-[#059669] inline-block shrink-0" />
-                      ALOS (Avg. Length of Stay)
-                    </span>
-                  </td>
-                  <td className="py-2 text-right font-bold text-emerald-800">{activeRow.alos.toFixed(1)} hr</td>
-                  <td className="py-2 text-right text-slate-600">3 – 12 hr</td>
-                </tr>
-                <tr>
-                  <td className="py-2 font-sans font-semibold text-slate-800">
-                    <span className="inline-flex items-center gap-2">
-                      <span className="w-3 h-1 rounded-full bg-[#d97706] inline-block shrink-0" />
-                      TOI (Turn Over Interval)
-                    </span>
-                  </td>
-                  <td className="py-2 text-right font-bold text-amber-800">{activeRow.toi.toFixed(1)} hr</td>
-                  <td className="py-2 text-right text-slate-600">1 – 3 hr</td>
-                </tr>
-                <tr>
-                  <td className="py-2 font-sans font-semibold text-slate-800">
-                    <span className="inline-flex items-center gap-2">
-                      <span className="w-3 h-1 rounded-full bg-[#9333ea] inline-block shrink-0" />
-                      BTO (Bed Turn Over)
-                    </span>
-                  </td>
-                  <td className="py-2 text-right font-bold text-purple-800">
-                    {activeRow.bto.toFixed(2)}x <span className="text-[10px] text-slate-500">({btoAnnualized.toFixed(0)}x/thn)</span>
-                  </td>
-                  <td className="py-2 text-right text-slate-600">&ge;30x/thn</td>
-                </tr>
-              </tbody>
-            </table>
-
-            <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-600 flex items-start gap-2">
-              <Info className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5" />
-              <div>
-                Keempat garis bertemu tepat di koordinat <strong>(TOI={activeRow.toi.toFixed(1)}, ALOS={activeRow.alos.toFixed(1)})</strong> sesuai relasi{' '}
-                <span className="font-mono">ALOS/TOI = BOR/(100-BOR)</span> dan <span className="font-mono">ALOS + TOI = t/BTO</span>.
-              </div>
-            </div>
-          </div>
-        </div>
+        )}
       </div>
     </div>
   );

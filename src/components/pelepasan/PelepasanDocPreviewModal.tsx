@@ -95,9 +95,9 @@ const KtpSpecimenCard: React.FC<KtpCardProps> = ({
   const kelKec = (addressParts[1] || 'PALMERAH').toUpperCase();
 
   return (
-    <div className="w-full max-w-[560px] mx-auto rounded-xl border border-sky-400/80 shadow-md overflow-hidden bg-gradient-to-br from-[#bfe4fb] via-[#d7effe] to-[#9cd3f7] text-slate-900 select-text">
-      <div className="px-4 py-2 bg-sky-700/15 border-b border-sky-500/30 flex items-center justify-between">
-        <div className="text-center flex-1">
+    <div className="w-full max-w-[580px] mx-auto rounded-xl border border-sky-400/80 shadow-md overflow-hidden bg-gradient-to-br from-[#bfe4fb] via-[#d7effe] to-[#9cd3f7] text-slate-900 select-text">
+      <div className="px-4 py-2 bg-sky-700/15 border-b border-sky-500/30 flex items-center justify-between gap-2">
+        <div className="text-center flex-1 min-w-0">
           <div className="text-[11px] font-black tracking-wider uppercase text-slate-900 leading-tight">
             PROVINSI DKI JAKARTA
           </div>
@@ -110,35 +110,35 @@ const KtpSpecimenCard: React.FC<KtpCardProps> = ({
         </span>
       </div>
 
-      <div className="p-4 flex gap-4 items-start">
+      <div className="p-4 pb-5 flex flex-col sm:flex-row gap-4 items-start">
         {/* Left Data Table */}
-        <div className="flex-1 min-w-0 space-y-1 text-[11px] leading-snug">
+        <div className="flex-1 min-w-0 w-full space-y-1 text-[11px] leading-snug">
           <div className="flex items-baseline gap-2 mb-1.5">
             <span className="font-bold w-24 shrink-0 text-[11px]">NIK</span>
-            <span className="font-mono font-black text-sm tracking-wider text-slate-950">: {nik}</span>
+            <span className="font-mono font-black text-sm tracking-wider text-slate-950 break-all">: {nik}</span>
           </div>
 
-          <div className="grid grid-cols-[96px_1fr] gap-y-0.5 text-[10.5px]">
+          <div className="grid grid-cols-[100px_1fr] gap-y-0.5 text-[10.5px]">
             <span className="font-semibold">Nama</span>
-            <span className="font-bold">: {cleanName}</span>
+            <span className="font-bold break-words">: {cleanName}</span>
 
             <span className="font-semibold">Tempat/Tgl Lahir</span>
-            <span className="font-semibold">: {ttl}</span>
+            <span className="font-semibold break-words">: {ttl}</span>
 
             <span className="font-semibold">Jenis Kelamin</span>
-            <span className="font-semibold">: {gender} &nbsp;&nbsp; Gol. Darah: {bloodType}</span>
+            <span className="font-semibold break-words">: {gender} &nbsp;&nbsp; Gol. Darah: {bloodType}</span>
 
             <span className="font-semibold">Alamat</span>
-            <span className="font-semibold">: {street}</span>
+            <span className="font-semibold break-words">: {street}</span>
 
             <span className="font-semibold pl-3">RT/RW</span>
             <span>: 004 / 007</span>
 
             <span className="font-semibold pl-3">Kel/Desa</span>
-            <span>: {kelKec}</span>
+            <span className="break-words">: {kelKec}</span>
 
             <span className="font-semibold pl-3">Kecamatan</span>
-            <span>: KEBON JERUK / PALMERAH</span>
+            <span className="break-words">: KEBON JERUK / PALMERAH</span>
 
             <span className="font-semibold">Agama</span>
             <span>: ISLAM</span>
@@ -147,7 +147,7 @@ const KtpSpecimenCard: React.FC<KtpCardProps> = ({
             <span>: KAWIN</span>
 
             <span className="font-semibold">Pekerjaan</span>
-            <span>: {pekerjaan}</span>
+            <span className="break-words">: {pekerjaan}</span>
 
             <span className="font-semibold">Kewarganegaraan</span>
             <span>: WNI</span>
@@ -158,7 +158,7 @@ const KtpSpecimenCard: React.FC<KtpCardProps> = ({
         </div>
 
         {/* Right Photo & Signature */}
-        <div className="w-28 shrink-0 flex flex-col items-center space-y-2">
+        <div className="w-28 shrink-0 flex flex-col items-center space-y-2 self-center sm:self-start">
           <div className="w-24 h-28 rounded-md border-2 border-white shadow-xs bg-gradient-to-b from-red-600 to-red-700 flex flex-col items-center justify-end overflow-hidden relative">
             <div className="w-9 h-9 rounded-full bg-amber-200 border border-amber-300/60 mb-1" />
             <div className="w-16 h-10 rounded-t-2xl bg-slate-800" />
@@ -494,8 +494,8 @@ export const PelepasanDocPreviewModal: React.FC<PelepasanDocPreviewModalProps> =
   };
 
   return (
-    <div className="fixed inset-0 z-[60] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-[60] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[95vh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -503,10 +503,10 @@ export const PelepasanDocPreviewModal: React.FC<PelepasanDocPreviewModalProps> =
               <FileText className="w-4 h-4 text-white" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold truncate">
+              <h3 className="text-sm font-bold break-words">
                 Pratinjau Dokumen Persyaratan: {requirement.fileName || 'Lampiran'}
               </h3>
-              <p className="text-[11px] text-slate-300 truncate">
+              <p className="text-[11px] text-slate-300 break-words">
                 {requirement.label} &bull; {effNoReg} &bull; {effPatientName}
               </p>
             </div>
@@ -517,17 +517,17 @@ export const PelepasanDocPreviewModal: React.FC<PelepasanDocPreviewModalProps> =
               <button
                 type="button"
                 onClick={() => setIsZoomed(prev => !prev)}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 {isZoomed ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
-                <span>{isZoomed ? 'Perkecil' : 'Perbesar'}</span>
+                <span>{isZoomed ? 'Sesuaikan Layar' : 'Ukuran Asli (100%)'}</span>
               </button>
             )}
             {dataUrl && (
               <a
                 href={dataUrl}
                 download={requirement.fileName || 'dokumen-persyaratan'}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold flex items-center gap-1.5"
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Unduh</span>
@@ -596,29 +596,39 @@ export const PelepasanDocPreviewModal: React.FC<PelepasanDocPreviewModalProps> =
           </div>
         </div>
 
-        {/* Document Preview Area (Uncensored real upload OR registered data example) */}
-        <div className="flex-1 overflow-y-auto bg-slate-100 p-4 flex items-center justify-center min-h-[320px]">
-          {dataUrl && isImage ? (
-            <div className="bg-white p-2 rounded-xl border border-slate-200 shadow-xs max-w-full">
-              <img
-                src={dataUrl}
-                alt={requirement.fileName || 'Pratinjau Dokumen'}
-                className={
-                  isZoomed
-                    ? 'w-full max-w-none object-contain rounded-lg mx-auto'
-                    : 'max-h-[60vh] w-auto object-contain rounded-lg mx-auto'
-                }
-              />
-            </div>
-          ) : dataUrl && isPdf ? (
-            <iframe
-              src={pdfBlobUrl || dataUrl}
-              title={requirement.fileName || 'Dokumen PDF'}
-              className="w-full h-[60vh] bg-white rounded-xl border border-slate-200 shadow-xs"
-            />
-          ) : (
-            renderSpecimenByFile()
-          )}
+        {/* Document Preview Area (Uncropped, full 2D scroll with auto margins) */}
+        <div className="flex-1 overflow-auto bg-slate-100 p-4 sm:p-6 min-h-[340px]">
+          <div className="min-h-full w-fit min-w-full flex flex-col">
+            {dataUrl && isImage ? (
+              <div
+                className={`bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs mx-auto my-auto ${
+                  isZoomed ? 'w-max max-w-none' : 'w-full max-w-4xl'
+                }`}
+              >
+                <img
+                  src={dataUrl}
+                  alt={requirement.fileName || 'Pratinjau Dokumen'}
+                  className={
+                    isZoomed
+                      ? 'block w-auto h-auto max-w-none object-contain rounded-lg mx-auto'
+                      : 'block w-full h-auto max-w-full object-contain rounded-lg mx-auto'
+                  }
+                />
+              </div>
+            ) : dataUrl && isPdf ? (
+              <div className="w-full flex-1 flex flex-col gap-2 mx-auto my-auto">
+                <iframe
+                  src={pdfBlobUrl ? `${pdfBlobUrl}#view=FitH` : dataUrl}
+                  title={requirement.fileName || 'Dokumen PDF'}
+                  className="w-full h-[68vh] min-h-[460px] bg-white rounded-xl border border-slate-200 shadow-xs"
+                />
+              </div>
+            ) : (
+              <div className="w-full flex flex-col items-center mx-auto my-auto">
+                {renderSpecimenByFile()}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Staff Validation Footer */}

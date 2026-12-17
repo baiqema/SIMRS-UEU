@@ -91,7 +91,7 @@ export function createApp(opts: AppOptions) {
   app.set('trust proxy', opts.trustProxy ?? 'loopback');
 
   const api = express.Router();
-  api.use(express.json({ limit: '10mb' }));
+  api.use(express.json({ limit: '25mb' }));
 
   api.get('/health', h(async (_req, res) => {
     await db.query('select 1');

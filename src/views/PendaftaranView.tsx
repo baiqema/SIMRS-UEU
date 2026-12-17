@@ -26,6 +26,22 @@ import { checkPotentialFragmentation, checkRawatJalanLimit, checkRawatInapLimit 
 import { FragmentasiWarningModal } from '../components/FragmentasiWarningModal';
 import { EvaluasiRawatInapModal } from '../components/EvaluasiRawatInapModal';
 import { MASTER_POLIKLINIK, getDoctorsByPoliklinik } from '../data/poliklinikData';
+import {
+  MASTER_SUKU_INDONESIA,
+  MASTER_BAHASA_PASIEN,
+  KMK_AGAMA_OPTIONS,
+  KMK_PENDIDIKAN_OPTIONS,
+  KMK_PEKERJAAN_OPTIONS,
+  KMK_STATUS_PERNIKAHAN_OPTIONS,
+  KMK_PERKIRAAN_UMUR_OPTIONS,
+  KMK_HUBUNGAN_PJ_OPTIONS,
+  inferSukuFromRegion,
+  inferBahasaFromSuku,
+  normalizeAgama,
+  normalizeStatusPernikahan,
+  normalizePendidikan,
+  normalizePekerjaan
+} from '../data/sukuBahasaData';
 
 export const PendaftaranView: React.FC = () => {
   const {
@@ -186,12 +202,27 @@ export const PendaftaranView: React.FC = () => {
   const [jenisKelamin, setJenisKelamin] = useState<string>('1');
   const [tempatLahir, setTempatLahir] = useState('');
   const [tanggalLahir, setTanggalLahir] = useState('');
-  const [statusPernikahan, setStatusPernikahan] = useState('Belum Menikah');
+  const [statusPernikahan, setStatusPernikahan] = useState('1: Belum Kawin');
   const [agama, setAgama] = useState('Islam');
-  const [pendidikan, setPendidikan] = useState('SMA / Sederajat');
-  const [pekerjaan, setPekerjaan] = useState('');
+  const [agamaLain, setAgamaLain] = useState('');
+  const [suku, setSuku] = useState('');
+  const [sukuCustom, setSukuCustom] = useState('');
+  const [sukuManual, setSukuManual] = useState(false);
+  const [sukuAutoSource, setSukuAutoSource] = useState('');
+  const [bahasa, setBahasa] = useState('Bahasa Indonesia');
+  const [bahasaCustom, setBahasaCustom] = useState('');
+  const [bahasaManual, setBahasaManual] = useState(false);
+  const [pendidikan, setPendidikan] = useState('3: SLTA sederajat');
+  const [pekerjaan, setPekerjaan] = useState('4: Pegawai Swasta/Wirausaha');
+  const [pekerjaanLain, setPekerjaanLain] = useState('');
   const [golonganDarah, setGolonganDarah] = useState('O');
   const [riwayatAlergi, setRiwayatAlergi] = useState('');
+
+  // Pasien Tidak Dikenal (KMK 1423 I.2)
+  const [pasienTidakDikenal, setPasienTidakDikenal] = useState(false);
+  const [perkiraanUmur, setPerkiraanUmur] = useState('4: 18 - 40 Tahun');
+  const [lokasiDitemukan, setLokasiDitemukan] = useState('');
+  const [tanggalDitemukan, setTanggalDitemukan] = useState(() => new Date().toISOString().split('T')[0]);
 
   // Structured Patient Address State (KMK 1423 Berjenjang)
   const [negaraPasien, setNegaraPasien] = useState('INDONESIA');
@@ -200,14 +231,33 @@ export const PendaftaranView: React.FC = () => {
   const [kecamatan, setKecamatan] = useState('');
   const [kelurahan, setKelurahan] = useState('');
   const [alamatJalanKtp, setAlamatJalanKtp] = useState('');
+  const [rtKtp, setRtKtp] = useState('');
+  const [rwKtp, setRwKtp] = useState('');
+  const [kodePosKtp, setKodePosKtp] = useState('');
+
+  // Domisili Berbeda dengan KTP (KMK 1423 I.1.u - ac)
+  const [domisiliSamaDenganKtp, setDomisiliSamaDenganKtp] = useState(true);
   const [alamatDomisili, setAlamatDomisili] = useState('');
+  const [domisiliNegara, setDomisiliNegara] = useState('INDONESIA');
+  const [domisiliProvinsi, setDomisiliProvinsi] = useState('');
+  const [domisiliKabupaten, setDomisiliKabupaten] = useState('');
+  const [domisiliKecamatan, setDomisiliKecamatan] = useState('');
+  const [domisiliKelurahan, setDomisiliKelurahan] = useState('');
+  const [rtDomisili, setRtDomisili] = useState('');
+  const [rwDomisili, setRwDomisili] = useState('');
+  const [kodePosDomisili, setKodePosDomisili] = useState('');
+
   const [noTelp, setNoTelp] = useState('');
+  const [noTelpRumah, setNoTelpRumah] = useState('');
   const [email, setEmail] = useState('');
 
-  // SECTION II: PENANGGUNG JAWAB (GUARANTOR) STATE
+  // SECTION II: PENANGGUNG JAWAB (GUARANTOR) & PENGANTAR STATE
   const [namaPenanggungJawab, setNamaPenanggungJawab] = useState('');
   const [noHpPenanggungJawab, setNoHpPenanggungJawab] = useState('');
-  const [hubunganPenanggungJawab, setHubunganPenanggungJawab] = useState('Keluarga');
+  const [hubunganPenanggungJawab, setHubunganPenanggungJawab] = useState('Kerabat/Saudara');
+  const [hubunganPJLain, setHubunganPJLain] = useState('');
+  const [namaPengantar, setNamaPengantar] = useState('');
+  const [noHpPengantar, setNoHpPengantar] = useState('');
   const [negaraPJ, setNegaraPJ] = useState('INDONESIA');
   const [provinsiPJ, setProvinsiPJ] = useState('');
   const [kabupatenPJ, setKabupatenPJ] = useState('');
@@ -216,28 +266,76 @@ export const PendaftaranView: React.FC = () => {
   const [alamatJalanPJ, setAlamatJalanPJ] = useState('');
   const [pjSamaDenganPasien, setPjSamaDenganPasien] = useState(false);
 
+  // Otomatis pilih Suku & Bahasa berdasarkan Provinsi / Kabupaten / Tempat Lahir (jika belum dipilih manual)
+  useEffect(() => {
+    if (sukuManual) return;
+    const inferred = inferSukuFromRegion(provinsi, kabupaten, tempatLahir);
+    if (inferred) {
+      setSuku(inferred.suku);
+      setSukuAutoSource(inferred.source);
+      if (!bahasaManual) {
+        setBahasa(inferBahasaFromSuku(inferred.suku));
+      }
+    }
+  }, [provinsi, kabupaten, tempatLahir, sukuManual, bahasaManual]);
+
   // Helper untuk reset form ke kondisi bersih/kosong tanpa isian dummy
   const resetFormToEmpty = () => {
     setSelectedPasienLamaId('');
     setNamaLengkap('');
     setNik('');
+    setNoIdentitasLain('');
+    setWniWna('WNI');
+    setKewarganegaraan('INDONESIA');
     setTempatLahir('');
     setTanggalLahir('');
     setNamaIbuKandung('');
+    setAgama('Islam');
+    setAgamaLain('');
+    setSuku('');
+    setSukuCustom('');
+    setSukuManual(false);
+    setSukuAutoSource('');
+    setBahasa('Bahasa Indonesia');
+    setBahasaCustom('');
+    setBahasaManual(false);
+    setPendidikan('3: SLTA sederajat');
+    setPekerjaan('4: Pegawai Swasta/Wirausaha');
+    setPekerjaanLain('');
+    setStatusPernikahan('1: Belum Kawin');
+    setPasienTidakDikenal(false);
+    setPerkiraanUmur('4: 18 - 40 Tahun');
+    setLokasiDitemukan('');
+    setTanggalDitemukan(new Date().toISOString().split('T')[0]);
     setSatuSehatId('');
     setAlamatJalanKtp('');
+    setRtKtp('');
+    setRwKtp('');
+    setKodePosKtp('');
+    setDomisiliSamaDenganKtp(true);
     setAlamatDomisili('');
+    setDomisiliNegara('INDONESIA');
+    setDomisiliProvinsi('');
+    setDomisiliKabupaten('');
+    setDomisiliKecamatan('');
+    setDomisiliKelurahan('');
+    setRtDomisili('');
+    setRwDomisili('');
+    setKodePosDomisili('');
     setNoTelp('');
+    setNoTelpRumah('');
     setEmail('');
     setProvinsi('');
     setKabupaten('');
     setKecamatan('');
     setKelurahan('');
-    setPekerjaan('');
     setRiwayatAlergi('');
     setNamaPenanggungJawab('');
     setNoHpPenanggungJawab('');
-    setHubunganPenanggungJawab('Keluarga');
+    setHubunganPenanggungJawab('Kerabat/Saudara');
+    setHubunganPJLain('');
+    setNamaPengantar('');
+    setNoHpPengantar('');
     setAlamatJalanPJ('');
     setProvinsiPJ('');
     setKabupatenPJ('');
@@ -251,7 +349,6 @@ export const PendaftaranView: React.FC = () => {
     setIgdKeluhanUtama('');
     setRanapDiagnosisAwal('');
     setBblNamaIbu('');
-    setBblNoRMIbu('');
     setBblNikIbu('');
     setBblUmurIbu('');
     setBblParitas('');
@@ -311,7 +408,6 @@ export const PendaftaranView: React.FC = () => {
 
   // SECTION SPECIFIC: 4. BAYI BARU LAHIR (NEONATUS / BBL)
   const [bblNamaIbu, setBblNamaIbu] = useState('');
-  const [bblNoRMIbu, setBblNoRMIbu] = useState('');
   const [bblNikIbu, setBblNikIbu] = useState('');
   const [bblUmurIbu, setBblUmurIbu] = useState('');
   const [bblParitas, setBblParitas] = useState('');
@@ -724,10 +820,67 @@ export const PendaftaranView: React.FC = () => {
     setJenisPasien('lama');
     setNoRM(p.noRM);
     setNik(p.nik);
+    setNoIdentitasLain(p.otherIdentityNumber || '');
+    setWniWna(p.nationalityStatus || (p.country && p.country !== 'INDONESIA' ? 'WNA' : 'WNI'));
+    setKewarganegaraan(p.country || 'INDONESIA');
     setNamaLengkap(p.name);
+    setNamaIbuKandung(p.motherName || '');
+    setTempatLahir(p.birthPlace || '');
     setJenisKelamin(p.gender === 'M' || p.gender === '1' || p.gender === 'L' ? '1' : p.gender === 'F' || p.gender === '2' || p.gender === 'P' ? '2' : p.gender || '1');
     setTanggalLahir(p.dob);
+    setGolonganDarah(p.bloodType || 'O');
+    setRiwayatAlergi(p.allergy || '');
     setNoTelp(p.phone);
+    setNoTelpRumah(p.homePhone || '');
+    setEmail(p.email || '');
+
+    const normAgama = normalizeAgama(p.religion);
+    setAgama(normAgama);
+    setAgamaLain(normAgama === 'Lain-lain' && p.religion && p.religion !== 'Lain-lain' ? p.religion : '');
+
+    setStatusPernikahan(normalizeStatusPernikahan(p.maritalStatus));
+    setPendidikan(normalizePendidikan(p.education));
+    const normJob = normalizePekerjaan(p.occupation);
+    setPekerjaan(normJob.option);
+    setPekerjaanLain(normJob.custom);
+
+    if (p.ethnicity) {
+      const inMaster = MASTER_SUKU_INDONESIA.includes(p.ethnicity);
+      setSukuManual(true);
+      setSukuAutoSource('');
+      if (inMaster) {
+        setSuku(p.ethnicity);
+        setSukuCustom('');
+      } else {
+        setSuku('Lainnya');
+        setSukuCustom(p.ethnicity);
+      }
+    } else {
+      setSukuManual(false);
+    }
+
+    if (p.language) {
+      const inMasterLang = MASTER_BAHASA_PASIEN.includes(p.language);
+      setBahasaManual(true);
+      if (inMasterLang) {
+        setBahasa(p.language);
+        setBahasaCustom('');
+      } else {
+        setBahasa('Lainnya');
+        setBahasaCustom(p.language);
+      }
+    } else {
+      setBahasaManual(false);
+      setBahasa('Bahasa Indonesia');
+    }
+
+    setPasienTidakDikenal(Boolean(p.isUnknownPatient));
+    if (p.estimatedAgeRange) setPerkiraanUmur(p.estimatedAgeRange);
+    setLokasiDitemukan(p.foundLocation || '');
+    if (p.foundDate) setTanggalDitemukan(p.foundDate);
+    setNamaPengantar(p.escortName || '');
+    setNoHpPengantar(p.escortPhone || '');
+
     setCaraPembayaran(p.insuranceType === 'BPJS' ? 'BPJS KESEHATAN' : p.insuranceType === 'Umum' ? 'UMUM / CASH / DEBIT' : 'ASURANSI SWASTA');
     const cleanDigits = (p.noBPJS && p.noBPJS !== '-') ? p.noBPJS.replace(/\D/g, '').slice(0, 13) : '';
     setNoAsuransi(cleanDigits);
@@ -756,7 +909,7 @@ export const PendaftaranView: React.FC = () => {
         dbSynced: false
       }));
     }
-    
+
     if (p.country) setNegaraPasien(p.country);
     if (p.province) setProvinsi(p.province);
     if (p.regency) setKabupaten(p.regency);
@@ -764,11 +917,29 @@ export const PendaftaranView: React.FC = () => {
     if (p.subDistrict) setKelurahan(p.subDistrict);
     if (p.addressStreet) setAlamatJalanKtp(p.addressStreet);
     else setAlamatJalanKtp(p.address || '');
+    setRtKtp(p.rt || '');
+    setRwKtp(p.rw || '');
+    setKodePosKtp(p.postalCode || '');
+
+    const sameDom = p.domicileSameAsKtp !== false && !p.domicileAddress;
+    setDomisiliSamaDenganKtp(sameDom);
+    setAlamatDomisili(p.domicileAddress || '');
+    setDomisiliNegara(p.domicileCountry || p.country || 'INDONESIA');
+    setDomisiliProvinsi(p.domicileProvince || '');
+    setDomisiliKabupaten(p.domicileRegency || '');
+    setDomisiliKecamatan(p.domicileDistrict || '');
+    setDomisiliKelurahan(p.domicileSubDistrict || '');
+    setRtDomisili(p.domicileRt || '');
+    setRwDomisili(p.domicileRw || '');
+    setKodePosDomisili(p.domicilePostalCode || '');
 
     if (p.guarantor) {
       setNamaPenanggungJawab(p.guarantor.name || '');
       setNoHpPenanggungJawab(p.guarantor.phone || '');
-      setHubunganPenanggungJawab(p.guarantor.relation || 'Suami');
+      const rel = p.guarantor.relation || 'Kerabat/Saudara';
+      const inMasterRel = KMK_HUBUNGAN_PJ_OPTIONS.some(o => o.value === rel);
+      setHubunganPenanggungJawab(inMasterRel ? rel : 'Lain-lain');
+      setHubunganPJLain(inMasterRel ? '' : rel);
       if (p.guarantor.country) setNegaraPJ(p.guarantor.country);
       if (p.guarantor.province) setProvinsiPJ(p.guarantor.province);
       if (p.guarantor.regency) setKabupatenPJ(p.guarantor.regency);
@@ -878,7 +1049,7 @@ export const PendaftaranView: React.FC = () => {
     }
 
     const trimmedName = namaLengkap.trim();
-    if (!trimmedName && serviceType !== 'Bayi Baru Lahir') {
+    if (!trimmedName && serviceType !== 'Bayi Baru Lahir' && !pasienTidakDikenal) {
       Swal.fire({
         icon: 'warning',
         title: 'Nama Pasien Wajib Diisi',
@@ -889,7 +1060,9 @@ export const PendaftaranView: React.FC = () => {
     }
 
     const finalPatientName = serviceType === 'Bayi Baru Lahir'
-      ? (trimmedName || `By. Ny. ${bblNamaIbu.trim() || 'Pasien'}`)
+      ? (trimmedName || `By. Ny. ${(bblNamaIbu || namaIbuKandung).trim() || 'Pasien'}`)
+      : pasienTidakDikenal && !trimmedName
+      ? `PASIEN TIDAK DIKENAL (${jenisKelamin === '2' ? 'MRS. X' : 'MR. X'})`
       : trimmedName;
 
     if (!finalPatientName.trim()) {
@@ -1018,17 +1191,58 @@ export const PendaftaranView: React.FC = () => {
     if (serviceType === 'Bayi Baru Lahir') effectiveDoctor = 'U002';
     if (!effectiveDoctor && doctors.length > 0) effectiveDoctor = doctors[0].id;
 
+    const resolvedSuku = suku === 'Lainnya' ? (sukuCustom.trim() || undefined) : (suku.trim() || undefined);
+    const resolvedBahasa = bahasa === 'Lainnya' ? (bahasaCustom.trim() || 'Bahasa Indonesia') : (bahasa.trim() || 'Bahasa Indonesia');
+    const resolvedAgama = agama === 'Lain-lain' ? (agamaLain.trim() || 'Lain-lain') : agama;
+    const resolvedPekerjaan = pekerjaan === '5: Lain-lain' ? (pekerjaanLain.trim() || '5: Lain-lain') : pekerjaan;
+    const resolvedHubunganPJ = hubunganPenanggungJawab === 'Lain-lain' ? (hubunganPJLain.trim() || 'Lain-lain') : hubunganPenanggungJawab;
+    const resolvedMotherName = serviceType === 'Bayi Baru Lahir'
+      ? (bblNamaIbu.trim() || namaIbuKandung.trim() || undefined)
+      : (namaIbuKandung.trim() || undefined);
+    const resolvedNik = nik.trim() || (
+      serviceType === 'Bayi Baru Lahir'
+        ? (bblNikIbu || '9999999999999999')
+        : pasienTidakDikenal
+        ? '9999999999999999'
+        : '3173' + Math.floor(100000000000 + Math.random() * 900000000000)
+    );
+
     // 1. Create or resolve Patient
     if (jenisPasien === 'baru' || !targetPatientId) {
-      const fullAddr = `${alamatJalanKtp || 'Jl. Raya No. 12'}, Kel. ${kelurahan || '-'}, Kec. ${kecamatan || '-'}, ${kabupaten || '-'}, ${provinsi || '-'}, ${negaraPasien}`;
+      const rtRwText = (rtKtp || rwKtp) ? `, RT ${rtKtp || '000'}/RW ${rwKtp || '000'}` : '';
+      const fullAddr = `${alamatJalanKtp || 'Jl. Raya No. 12'}${rtRwText}, Kel. ${kelurahan || '-'}, Kec. ${kecamatan || '-'}, ${kabupaten || '-'}, ${provinsi || '-'}${kodePosKtp ? ` ${kodePosKtp}` : ''}, ${negaraPasien}`;
       const newPatient = addPatient({
         noRM,
-        nik: nik || (serviceType === 'Bayi Baru Lahir' ? bblNikIbu : '3173' + Math.floor(100000000000 + Math.random() * 900000000000)),
+        nik: resolvedNik,
+        otherIdentityNumber: noIdentitasLain.trim() || undefined,
+        nationalityStatus: wniWna,
         name: finalPatientName,
-        dob: tanggalLahir,
+        birthPlace: tempatLahir.trim() || undefined,
+        dob: tanggalLahir || (pasienTidakDikenal ? new Date().toISOString().split('T')[0] : ''),
         gender: jenisKelamin,
+        religion: resolvedAgama,
+        ethnicity: resolvedSuku,
+        language: resolvedBahasa,
+        education: pendidikan,
+        occupation: resolvedPekerjaan,
+        maritalStatus: statusPernikahan,
         address: fullAddr,
+        rt: rtKtp.trim() || undefined,
+        rw: rwKtp.trim() || undefined,
+        postalCode: kodePosKtp.trim() || undefined,
+        domicileSameAsKtp: domisiliSamaDenganKtp,
+        domicileAddress: domisiliSamaDenganKtp ? (alamatJalanKtp.trim() || undefined) : (alamatDomisili.trim() || undefined),
+        domicileRt: domisiliSamaDenganKtp ? (rtKtp.trim() || undefined) : (rtDomisili.trim() || undefined),
+        domicileRw: domisiliSamaDenganKtp ? (rwKtp.trim() || undefined) : (rwDomisili.trim() || undefined),
+        domicileSubDistrict: domisiliSamaDenganKtp ? (kelurahan || undefined) : (domisiliKelurahan || undefined),
+        domicileDistrict: domisiliSamaDenganKtp ? (kecamatan || undefined) : (domisiliKecamatan || undefined),
+        domicileRegency: domisiliSamaDenganKtp ? (kabupaten || undefined) : (domisiliKabupaten || undefined),
+        domicilePostalCode: domisiliSamaDenganKtp ? (kodePosKtp.trim() || undefined) : (kodePosDomisili.trim() || undefined),
+        domicileProvince: domisiliSamaDenganKtp ? (provinsi || undefined) : (domisiliProvinsi || undefined),
+        domicileCountry: domisiliSamaDenganKtp ? negaraPasien : domisiliNegara,
         phone: noTelp || '081234567890',
+        homePhone: noTelpRumah.trim() || undefined,
+        email: email.trim() || undefined,
         bloodType: golonganDarah || 'O',
         allergy: riwayatAlergi || '-',
         insuranceType: caraPembayaran.includes('BPJS') ? 'BPJS' : caraPembayaran.includes('ASURANSI') ? 'Asuransi' : 'Umum',
@@ -1042,10 +1256,16 @@ export const PendaftaranView: React.FC = () => {
         district: kecamatan,
         subDistrict: kelurahan,
         addressStreet: alamatJalanKtp,
+        isUnknownPatient: pasienTidakDikenal || undefined,
+        estimatedAgeRange: pasienTidakDikenal ? perkiraanUmur : undefined,
+        foundLocation: pasienTidakDikenal ? (lokasiDitemukan.trim() || undefined) : undefined,
+        foundDate: pasienTidakDikenal ? (tanggalDitemukan || undefined) : undefined,
+        escortName: namaPengantar.trim() || undefined,
+        escortPhone: noHpPengantar.trim() || undefined,
         guarantor: {
           name: namaPenanggungJawab,
           phone: noHpPenanggungJawab,
-          relation: hubunganPenanggungJawab,
+          relation: resolvedHubunganPJ,
           country: negaraPJ,
           province: provinsiPJ,
           regency: kabupatenPJ,
@@ -1053,8 +1273,8 @@ export const PendaftaranView: React.FC = () => {
           subDistrict: kelurahanPJ,
           addressStreet: alamatJalanPJ
         },
-        motherNoRM: serviceType === 'Bayi Baru Lahir' ? bblNoRMIbu : undefined,
-        motherName: serviceType === 'Bayi Baru Lahir' ? bblNamaIbu : undefined,
+        motherNik: serviceType === 'Bayi Baru Lahir' ? bblNikIbu : undefined,
+        motherName: resolvedMotherName,
         birthWeight: serviceType === 'Bayi Baru Lahir' ? bblBeratLahir : undefined,
         birthLength: serviceType === 'Bayi Baru Lahir' ? bblPanjangBadan : undefined,
         headCircumference: serviceType === 'Bayi Baru Lahir' ? bblLingkarKepala : undefined,
@@ -1064,16 +1284,28 @@ export const PendaftaranView: React.FC = () => {
       targetPatientId = newPatient.id;
     } else if (targetPatientId) {
       // Sinkronkan seluruh perbaikan identitas pasien master ke database (koreksi nama, nik, alamat, telp, dll)
+      const rtRwText = (rtKtp || rwKtp) ? `, RT ${rtKtp || '000'}/RW ${rwKtp || '000'}` : '';
       const fullAddr = alamatJalanKtp 
-        ? `${alamatJalanKtp}, Kel. ${kelurahan || '-'}, Kec. ${kecamatan || '-'}, ${kabupaten || '-'}, ${provinsi || '-'}, ${negaraPasien}`
+        ? `${alamatJalanKtp}${rtRwText}, Kel. ${kelurahan || '-'}, Kec. ${kecamatan || '-'}, ${kabupaten || '-'}, ${provinsi || '-'}${kodePosKtp ? ` ${kodePosKtp}` : ''}, ${negaraPasien}`
         : undefined;
 
       const patientUpdates: Partial<Patient> = {
         name: finalPatientName,
         nik: nik || undefined,
+        otherIdentityNumber: noIdentitasLain.trim() || undefined,
+        nationalityStatus: wniWna,
+        birthPlace: tempatLahir.trim() || undefined,
         dob: tanggalLahir || undefined,
         gender: jenisKelamin || undefined,
+        religion: resolvedAgama || undefined,
+        ethnicity: resolvedSuku,
+        language: resolvedBahasa,
+        education: pendidikan || undefined,
+        occupation: resolvedPekerjaan || undefined,
+        maritalStatus: statusPernikahan || undefined,
         phone: noTelp || undefined,
+        homePhone: noTelpRumah.trim() || undefined,
+        email: email.trim() || undefined,
         bloodType: golonganDarah || undefined,
         allergy: riwayatAlergi || undefined,
         country: negaraPasien || undefined,
@@ -1082,7 +1314,27 @@ export const PendaftaranView: React.FC = () => {
         district: kecamatan || undefined,
         subDistrict: kelurahan || undefined,
         addressStreet: alamatJalanKtp || undefined,
-        motherName: namaIbuKandung || undefined,
+        rt: rtKtp.trim() || undefined,
+        rw: rwKtp.trim() || undefined,
+        postalCode: kodePosKtp.trim() || undefined,
+        domicileSameAsKtp: domisiliSamaDenganKtp,
+        domicileAddress: domisiliSamaDenganKtp ? (alamatJalanKtp.trim() || undefined) : (alamatDomisili.trim() || undefined),
+        domicileRt: domisiliSamaDenganKtp ? (rtKtp.trim() || undefined) : (rtDomisili.trim() || undefined),
+        domicileRw: domisiliSamaDenganKtp ? (rwKtp.trim() || undefined) : (rwDomisili.trim() || undefined),
+        domicileSubDistrict: domisiliSamaDenganKtp ? (kelurahan || undefined) : (domisiliKelurahan || undefined),
+        domicileDistrict: domisiliSamaDenganKtp ? (kecamatan || undefined) : (domisiliKecamatan || undefined),
+        domicileRegency: domisiliSamaDenganKtp ? (kabupaten || undefined) : (domisiliKabupaten || undefined),
+        domicilePostalCode: domisiliSamaDenganKtp ? (kodePosKtp.trim() || undefined) : (kodePosDomisili.trim() || undefined),
+        domicileProvince: domisiliSamaDenganKtp ? (provinsi || undefined) : (domisiliProvinsi || undefined),
+        domicileCountry: domisiliSamaDenganKtp ? negaraPasien : domisiliNegara,
+        motherName: resolvedMotherName,
+        ...(serviceType === 'Bayi Baru Lahir' && bblNikIbu ? { motherNik: bblNikIbu } : {}),
+        isUnknownPatient: pasienTidakDikenal || undefined,
+        estimatedAgeRange: pasienTidakDikenal ? perkiraanUmur : undefined,
+        foundLocation: pasienTidakDikenal ? (lokasiDitemukan.trim() || undefined) : undefined,
+        foundDate: pasienTidakDikenal ? (tanggalDitemukan || undefined) : undefined,
+        escortName: namaPengantar.trim() || undefined,
+        escortPhone: noHpPengantar.trim() || undefined,
       };
 
       if (fullAddr) patientUpdates.address = fullAddr;
@@ -1141,7 +1393,13 @@ export const PendaftaranView: React.FC = () => {
         approvedBy: 'DPJP Rawat Jalan',
         approvedAt: new Date().toISOString(),
         reason: 'Otorisasi surat kontrol baru disetujui DPJP'
-      } : undefined
+      } : undefined,
+      escortName: namaPengantar.trim() || undefined,
+      escortPhone: noHpPengantar.trim() || undefined,
+      isUnknownPatient: pasienTidakDikenal || undefined,
+      estimatedAgeRange: pasienTidakDikenal ? perkiraanUmur : undefined,
+      foundLocation: pasienTidakDikenal ? (lokasiDitemukan.trim() || undefined) : undefined,
+      foundDate: pasienTidakDikenal ? (tanggalDitemukan || undefined) : undefined
     });
 
     setJustifiedFragmentationReason('');
@@ -1829,7 +2087,20 @@ export const PendaftaranView: React.FC = () => {
                       LEMBAR IDENTITAS PASIEN
                     </h2>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="flex items-center gap-1.5 text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-xl cursor-pointer hover:bg-amber-100/70 transition-colors">
+                      <input
+                        type="checkbox"
+                        checked={pasienTidakDikenal}
+                        onChange={e => {
+                          const checked = e.target.checked;
+                          setPasienTidakDikenal(checked);
+                          if (checked && !nik) setNik('9999999999999999');
+                        }}
+                        className="rounded text-amber-600"
+                      />
+                      <span>Pasien Tidak Dikenal</span>
+                    </label>
                     <span className="text-[11px] font-bold font-mono bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-1 rounded-xl flex items-center gap-1.5 shadow-2xs">
                       <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                       No. RM: <strong className="text-emerald-700 text-xs tracking-wider">{noRM}</strong>
@@ -1838,39 +2109,92 @@ export const PendaftaranView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* 1. Nama Lengkap Pasien & 2. NIK KTP (16 Digit) - Disimpan setelah nama pasien */}
+                {/* Panel Identitas Pasien Tidak Dikenal (KMK 1423 I.2) */}
+                {pasienTidakDikenal && (
+                  <div className="p-3.5 bg-amber-50/90 border border-amber-300 rounded-2xl space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-black text-amber-950 uppercase tracking-wide flex items-center gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                        Identitas Pasien Tidak Dikenal (KMK 1423)
+                      </span>
+                      <span className="text-[10px] text-amber-800 font-semibold">NIK otomatis 9999999999999999 bila belum ada</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-bold text-amber-950 mb-1">Perkiraan Umur</label>
+                        <select
+                          value={perkiraanUmur}
+                          onChange={e => setPerkiraanUmur(e.target.value)}
+                          className="w-full px-2.5 py-1.5 bg-white border border-amber-300 rounded-xl text-xs font-medium"
+                        >
+                          {KMK_PERKIRAAN_UMUR_OPTIONS.map(opt => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-amber-950 mb-1">Lokasi Ditemukan</label>
+                        <input
+                          type="text"
+                          value={lokasiDitemukan}
+                          onChange={e => setLokasiDitemukan(e.target.value)}
+                          placeholder="Jalan / Wilayah ditemukan"
+                          className="w-full px-2.5 py-1.5 bg-white border border-amber-300 rounded-xl text-xs font-medium"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-amber-950 mb-1">Tanggal Ditemukan</label>
+                        <input
+                          type="date"
+                          value={tanggalDitemukan}
+                          onChange={e => setTanggalDitemukan(e.target.value)}
+                          className="w-full px-2.5 py-1.5 bg-white border border-amber-300 rounded-xl text-xs font-medium"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* 1. Nama Lengkap Pasien & 2. NIK KTP (16 Digit) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between">
-                      <span>Nama Lengkap Pasien <span className="text-rose-600">*</span></span>
-                      <span className="text-[10px] text-blue-600 font-bold uppercase tracking-wider"></span>
+                      <span>Nama Lengkap Pasien {!pasienTidakDikenal && serviceType !== 'Bayi Baru Lahir' && <span className="text-rose-600">*</span>}</span>
                     </label>
                     <input
                       type="text"
                       value={namaLengkap}
                       onChange={e => setNamaLengkap(e.target.value.toUpperCase())}
-                      placeholder="NAMA LENGKAP TANPA GELAR (HURUF BESAR / CAPSLOCK)"
+                      placeholder={pasienTidakDikenal ? 'Kosongkan untuk otomatis Mr./Mrs. X' : 'NAMA LENGKAP SESUAI KTP/KK/AKTA'}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 uppercase focus:bg-white focus:outline-none focus:border-blue-500"
-                      required
+                      required={!pasienTidakDikenal && serviceType !== 'Bayi Baru Lahir'}
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      NIK KTP (16 Digit) <span className="text-rose-600">*</span>
+                    <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between">
+                      <span>NIK KTP (16 Digit) <span className="text-rose-600">*</span></span>
+                      <button
+                        type="button"
+                        onClick={() => setNik('9999999999999999')}
+                        className="text-[10px] font-semibold text-blue-600 hover:underline cursor-pointer"
+                        title="Isi 16 digit 9 sesuai standar KMK 1423 bila pasien belum memiliki NIK"
+                      >
+                        Belum ada NIK (9999...)
+                      </button>
                     </label>
                     <input
                       type="text"
                       value={nik}
-                      onChange={e => setNik(e.target.value)}
-                      placeholder="16 Digit NIK Pasien"
+                      onChange={e => setNik(e.target.value.replace(/\D/g, ''))}
+                      placeholder="16 Digit NIK (atau 9999999999999999)"
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-medium focus:bg-white focus:outline-none focus:border-blue-500"
                       maxLength={16}
                     />
                   </div>
                 </div>
 
-                {/* 3. 5 GENDER OPTIONS (KMK 1423 METADATA COMPLIANT) & Tempat Lahir */}
+                {/* 3. Jenis Kelamin (5 Kategori KMK 1423), Tempat Lahir & Tanggal Lahir / Usia */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -1885,18 +2209,18 @@ export const PendaftaranView: React.FC = () => {
                       <option value="0">0: Tidak diketahui (Unknown)</option>
                       <option value="1">1: Laki-laki (Male)</option>
                       <option value="2">2: Perempuan (Female)</option>
-                      <option value="3">3: Tidak dapat ditentukan (Indeterminate / Ambigu)</option>
+                      <option value="3">3: Tidak dapat ditentukan (Indeterminate)</option>
                       <option value="4">4: Tidak mengisi (Not Stated)</option>
                     </select>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Tempat Lahir</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Tempat Lahir (Kota/Kabupaten)</label>
                     <input
                       type="text"
                       value={tempatLahir}
                       onChange={e => setTempatLahir(e.target.value)}
-                      placeholder="Cth: Jakarta"
+                      placeholder="Cth: Jakarta, Bandung, Surabaya"
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
                     />
                   </div>
@@ -1906,14 +2230,14 @@ export const PendaftaranView: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Tanggal Lahir <span className="text-rose-600">*</span>
+                      Tanggal Lahir {!pasienTidakDikenal && <span className="text-rose-600">*</span>}
                     </label>
                     <input
                       type="date"
                       value={tanggalLahir}
                       onChange={e => setTanggalLahir(e.target.value)}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
-                      required
+                      required={!pasienTidakDikenal}
                     />
                   </div>
 
@@ -1928,16 +2252,24 @@ export const PendaftaranView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* 5. Nama Ibu Kandung & Kewarganegaraan */}
+                {/* 5. Nama Ibu Kandung & Kewarganegaraan / Paspor-KITAS (WNA) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Nama Ibu Kandung</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Nama Ibu Kandung {!pasienTidakDikenal && serviceType !== 'Bayi Baru Lahir' && <span className="text-rose-600">*</span>}
+                    </label>
                     <input
                       type="text"
                       value={namaIbuKandung}
-                      onChange={e => setNamaIbuKandung(e.target.value)}
-                      placeholder="Nama lengkap ibu kandung"
+                      onChange={e => {
+                        setNamaIbuKandung(e.target.value);
+                        if (serviceType === 'Bayi Baru Lahir' && !bblNamaIbu) {
+                          setBblNamaIbu(e.target.value);
+                        }
+                      }}
+                      placeholder="Nama lengkap ibu kandung sesuai KTP/KK"
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
+                      required={!pasienTidakDikenal && serviceType !== 'Bayi Baru Lahir'}
                     />
                   </div>
 
@@ -1946,7 +2278,13 @@ export const PendaftaranView: React.FC = () => {
                       <label className="block text-xs font-bold text-slate-700 mb-1">Kewarganegaraan</label>
                       <select
                         value={kewarganegaraan}
-                        onChange={e => setKewarganegaraan(e.target.value)}
+                        onChange={e => {
+                          const val = e.target.value;
+                          setKewarganegaraan(val);
+                          setNegaraPasien(val);
+                          if (val !== 'INDONESIA') setWniWna('WNA');
+                          else setWniWna('WNI');
+                        }}
                         className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
                       >
                         <option value="INDONESIA">INDONESIA</option>
@@ -1959,7 +2297,7 @@ export const PendaftaranView: React.FC = () => {
                       <label className="block text-xs font-bold text-slate-700 mb-1">Status</label>
                       <select
                         value={wniWna}
-                        onChange={e => setWniWna(e.target.value as any)}
+                        onChange={e => setWniWna(e.target.value as 'WNI' | 'WNA')}
                         className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
                       >
                         <option value="WNI">WNI</option>
@@ -1969,20 +2307,107 @@ export const PendaftaranView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* 6. Status Pernikahan & Agama & Golongan Darah */}
+                {/* No. Identitas Lain (Khusus WNA: Paspor / KITAS) */}
+                {wniWna === 'WNA' && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Nomor Identitas Lain (Khusus WNA): Nomor Paspor / KITAS
+                    </label>
+                    <input
+                      type="text"
+                      value={noIdentitasLain}
+                      onChange={e => setNoIdentitasLain(e.target.value.toUpperCase())}
+                      placeholder="Masukkan Nomor Paspor atau KITAS resmi"
+                      className="w-full px-3 py-2 bg-blue-50/40 border border-blue-200 rounded-xl text-xs font-mono font-semibold uppercase"
+                    />
+                  </div>
+                )}
+
+                {/* 6. Suku (Otomatis pilih / manual), Bahasa yang Dikuasai & Agama */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Status Pernikahan</label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-bold text-slate-700">Suku</label>
+                      {suku && !sukuManual && sukuAutoSource ? (
+                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded">
+                          Otomatis
+                        </span>
+                      ) : sukuManual ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSukuManual(false);
+                            setSukuCustom('');
+                            const inferred = inferSukuFromRegion(provinsi, kabupaten, tempatLahir);
+                            if (inferred) {
+                              setSuku(inferred.suku);
+                              setSukuAutoSource(inferred.source);
+                              if (!bahasaManual) setBahasa(inferBahasaFromSuku(inferred.suku));
+                            } else {
+                              setSuku('');
+                              setSukuAutoSource('');
+                            }
+                          }}
+                          className="text-[10px] font-semibold text-blue-600 hover:underline cursor-pointer"
+                        >
+                          Auto wilayah
+                        </button>
+                      ) : null}
+                    </div>
                     <select
-                      value={statusPernikahan}
-                      onChange={e => setStatusPernikahan(e.target.value)}
+                      value={suku}
+                      onChange={e => {
+                        const val = e.target.value;
+                        setSuku(val);
+                        setSukuManual(true);
+                        setSukuAutoSource('');
+                        if (val && val !== 'Lainnya' && !bahasaManual) {
+                          setBahasa(inferBahasaFromSuku(val));
+                        }
+                      }}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
                     >
-                      <option value="Belum Menikah">1: Belum Menikah</option>
-                      <option value="Menikah">2: Menikah</option>
-                      <option value="Cerai Hidup">3: Cerai Hidup</option>
-                      <option value="Cerai Mati">4: Cerai Mati</option>
+                      <option value="">-- Pilih / Otomatis dari Wilayah --</option>
+                      {MASTER_SUKU_INDONESIA.map(sk => (
+                        <option key={sk} value={sk}>{sk}</option>
+                      ))}
+                      <option value="Lainnya">Lainnya (Ketik Manual)</option>
                     </select>
+                    {suku === 'Lainnya' && (
+                      <input
+                        type="text"
+                        value={sukuCustom}
+                        onChange={e => setSukuCustom(e.target.value)}
+                        placeholder="Ketik nama suku..."
+                        className="w-full mt-1.5 px-2.5 py-1.5 bg-white border border-blue-300 rounded-xl text-xs font-medium"
+                      />
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Bahasa yang Dikuasai</label>
+                    <select
+                      value={bahasa}
+                      onChange={e => {
+                        setBahasa(e.target.value);
+                        setBahasaManual(true);
+                      }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
+                    >
+                      {MASTER_BAHASA_PASIEN.map(b => (
+                        <option key={b} value={b}>{b}</option>
+                      ))}
+                      <option value="Lainnya">Lainnya (Ketik Manual)</option>
+                    </select>
+                    {bahasa === 'Lainnya' && (
+                      <input
+                        type="text"
+                        value={bahasaCustom}
+                        onChange={e => setBahasaCustom(e.target.value)}
+                        placeholder="Ketik bahasa yang dikuasai..."
+                        className="w-full mt-1.5 px-2.5 py-1.5 bg-white border border-blue-300 rounded-xl text-xs font-medium"
+                      />
+                    )}
                   </div>
 
                   <div>
@@ -1992,14 +2417,69 @@ export const PendaftaranView: React.FC = () => {
                       onChange={e => setAgama(e.target.value)}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
                     >
-                      <option value="Islam">1: Islam</option>
-                      <option value="Protestan">2: Kristen Protestan</option>
-                      <option value="Katolik">3: Katolik</option>
-                      <option value="Hindu">4: Hindu</option>
-                      <option value="Buddha">5: Buddha</option>
-                      <option value="Khonghucu">6: Khonghucu</option>
-                      <option value="Penghayat">7: Penghayat</option>
-                      <option value="Lain-lain">8: Lain-lain</option>
+                      {KMK_AGAMA_OPTIONS.map(opt => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                    {agama === 'Lain-lain' && (
+                      <input
+                        type="text"
+                        value={agamaLain}
+                        onChange={e => setAgamaLain(e.target.value)}
+                        placeholder="Sebutkan agama/kepercayaan..."
+                        className="w-full mt-1.5 px-2.5 py-1.5 bg-white border border-blue-300 rounded-xl text-xs font-medium"
+                      />
+                    )}
+                  </div>
+                </div>
+
+                {/* 7. Pendidikan, Pekerjaan, Status Pernikahan & Golongan Darah (KMK 1423) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Pendidikan</label>
+                    <select
+                      value={pendidikan}
+                      onChange={e => setPendidikan(e.target.value)}
+                      className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
+                    >
+                      {KMK_PENDIDIKAN_OPTIONS.map(opt => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Pekerjaan</label>
+                    <select
+                      value={pekerjaan}
+                      onChange={e => setPekerjaan(e.target.value)}
+                      className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
+                    >
+                      {KMK_PEKERJAAN_OPTIONS.map(opt => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                    {pekerjaan === '5: Lain-lain' && (
+                      <input
+                        type="text"
+                        value={pekerjaanLain}
+                        onChange={e => setPekerjaanLain(e.target.value)}
+                        placeholder="Ketik pekerjaan..."
+                        className="w-full mt-1.5 px-2.5 py-1.5 bg-white border border-blue-300 rounded-xl text-xs font-medium"
+                      />
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Status Pernikahan</label>
+                    <select
+                      value={statusPernikahan}
+                      onChange={e => setStatusPernikahan(e.target.value)}
+                      className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
+                    >
+                      {KMK_STATUS_PERNIKAHAN_OPTIONS.map(opt => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
                     </select>
                   </div>
 
@@ -2008,7 +2488,7 @@ export const PendaftaranView: React.FC = () => {
                     <select
                       value={golonganDarah}
                       onChange={e => setGolonganDarah(e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-rose-700"
+                      className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-rose-700"
                     >
                       <option value="A">A</option>
                       <option value="B">B</option>
@@ -2048,30 +2528,163 @@ export const PendaftaranView: React.FC = () => {
                     onChangeKabupaten={setKabupaten}
                     onChangeKecamatan={setKecamatan}
                     onChangeKelurahan={setKelurahan}
-                    label="ALAMAT LENGKAP BERJENJANG (KTP & DOMISILI)"
+                    label="ALAMAT LENGKAP BERJENJANG (SESUAI KTP / IDENTITAS)"
                   />
 
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Nama Jalan / RT / RW / No Rumah</label>
-                    <input
-                      type="text"
-                      value={alamatJalanKtp}
-                      onChange={e => setAlamatJalanKtp(e.target.value)}
-                      placeholder="Contoh: Jl. Arjuna Utara No. 9, RT 03 / RW 02"
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                    <div className="sm:col-span-6">
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Nama Jalan &amp; No. Rumah (KTP)</label>
+                      <input
+                        type="text"
+                        value={alamatJalanKtp}
+                        onChange={e => setAlamatJalanKtp(e.target.value)}
+                        placeholder="Contoh: Jl. Arjuna Utara No. 9"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">RT (3 Digit)</label>
+                      <input
+                        type="text"
+                        value={rtKtp}
+                        onChange={e => setRtKtp(e.target.value.replace(/\D/g, ''))}
+                        maxLength={3}
+                        placeholder="001"
+                        className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-medium"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">RW (3 Digit)</label>
+                      <input
+                        type="text"
+                        value={rwKtp}
+                        onChange={e => setRwKtp(e.target.value.replace(/\D/g, ''))}
+                        maxLength={3}
+                        placeholder="002"
+                        className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-medium"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Kode Pos</label>
+                      <input
+                        type="text"
+                        value={kodePosKtp}
+                        onChange={e => setKodePosKtp(e.target.value.replace(/\D/g, ''))}
+                        maxLength={5}
+                        placeholder="11510"
+                        className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-medium"
+                      />
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Alamat Domisili Saat Ini */}
+                  <div className="p-3 bg-slate-50/80 border border-slate-200 rounded-xl space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-700 uppercase">Alamat Domisili Saat Ini</span>
+                      <label className="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={domisiliSamaDenganKtp}
+                          onChange={e => setDomisiliSamaDenganKtp(e.target.checked)}
+                          className="rounded text-blue-600"
+                        />
+                        <span>Sama dengan Alamat KTP</span>
+                      </label>
+                    </div>
+
+                    {!domisiliSamaDenganKtp && (
+                      <div className="space-y-2.5 pt-1">
+                        <IndonesianAddressSelector
+                          provinsi={domisiliProvinsi}
+                          kabupaten={domisiliKabupaten}
+                          kecamatan={domisiliKecamatan}
+                          kelurahan={domisiliKelurahan}
+                          onChangeProvinsi={setDomisiliProvinsi}
+                          onChangeKabupaten={setDomisiliKabupaten}
+                          onChangeKecamatan={setDomisiliKecamatan}
+                          onChangeKelurahan={setDomisiliKelurahan}
+                          label="WILAYAH DOMISILI SAAT INI"
+                        />
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                          <div className="sm:col-span-5">
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">Alamat Jalan Domisili</label>
+                            <input
+                              type="text"
+                              value={alamatDomisili}
+                              onChange={e => setAlamatDomisili(e.target.value)}
+                              placeholder="Nama jalan & nomor rumah domisili"
+                              className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-medium"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">RT Domisili</label>
+                            <input
+                              type="text"
+                              value={rtDomisili}
+                              onChange={e => setRtDomisili(e.target.value.replace(/\D/g, ''))}
+                              maxLength={3}
+                              placeholder="001"
+                              className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">RW Domisili</label>
+                            <input
+                              type="text"
+                              value={rwDomisili}
+                              onChange={e => setRwDomisili(e.target.value.replace(/\D/g, ''))}
+                              maxLength={3}
+                              placeholder="002"
+                              className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono"
+                            />
+                          </div>
+                          <div className="sm:col-span-3">
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">Kode Pos &amp; Negara</label>
+                            <div className="flex gap-1.5">
+                              <input
+                                type="text"
+                                value={kodePosDomisili}
+                                onChange={e => setKodePosDomisili(e.target.value.replace(/\D/g, ''))}
+                                maxLength={5}
+                                placeholder="Kode Pos"
+                                className="w-1/2 px-2 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono"
+                              />
+                              <input
+                                type="text"
+                                value={domisiliNegara}
+                                onChange={e => setDomisiliNegara(e.target.value.toUpperCase())}
+                                placeholder="INDONESIA"
+                                className="w-1/2 px-2 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-medium uppercase"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">No. HP / Telepon *</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        No. Telepon Seluler (HP) {!pasienTidakDikenal && <span className="text-rose-600">*</span>}
+                      </label>
                       <input
                         type="text"
                         value={noTelp}
                         onChange={e => setNoTelp(e.target.value)}
-                        placeholder="Contoh: 081289123456"
+                        placeholder="Contoh: +6281289123456"
                         className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
-                        required
+                        required={!pasienTidakDikenal}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">No. Telepon Rumah</label>
+                      <input
+                        type="text"
+                        value={noTelpRumah}
+                        onChange={e => setNoTelpRumah(e.target.value)}
+                        placeholder="Contoh: +62215361234"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
                       />
                     </div>
                     <div>
@@ -2088,12 +2701,12 @@ export const PendaftaranView: React.FC = () => {
                 </div>
               </div>
 
-              {/* SECTION II: PENANGGUNG JAWAB (GUARANTOR) */}
+              {/* SECTION II: PENANGGUNG JAWAB & PENGANTAR PASIEN */}
               <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-3.5">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                   <h2 className="font-bold text-sm text-blue-900 flex items-center gap-2">
                     <UserPlus className="w-4 h-4 text-blue-600" />
-                    PENANGGUNG JAWAB PASIEN
+                    PENANGGUNG JAWAB &amp; PENGANTAR PASIEN
                   </h2>
                   <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer font-medium">
                     <input
@@ -2108,14 +2721,16 @@ export const PendaftaranView: React.FC = () => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Nama Penanggung Jawab *</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Nama Penanggung Jawab {!pasienTidakDikenal && <span className="text-rose-600">*</span>}
+                    </label>
                     <input
                       type="text"
                       value={namaPenanggungJawab}
                       onChange={e => setNamaPenanggungJawab(e.target.value)}
-                      placeholder="Nama keluarga / penjamin"
+                      placeholder={pasienTidakDikenal ? 'Sesuai identitas / belum ada' : 'Nama keluarga / penjamin'}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
-                      required
+                      required={!pasienTidakDikenal}
                     />
                   </div>
 
@@ -2127,26 +2742,62 @@ export const PendaftaranView: React.FC = () => {
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
                       required
                     >
-                      <option value="Suami">Suami</option>
-                      <option value="Istri">Istri</option>
-                      <option value="Ayah Kandung">Ayah Kandung</option>
-                      <option value="Ibu Kandung">Ibu Kandung</option>
-                      <option value="Anak">Anak</option>
-                      <option value="Kakak / Adik">Kakak / Adik</option>
-                      <option value="Wali / Kerabat">Wali / Kerabat</option>
-                      <option value="Diri Sendiri">Diri Sendiri</option>
+                      {KMK_HUBUNGAN_PJ_OPTIONS.map(opt => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
                     </select>
+                    {hubunganPenanggungJawab === 'Lain-lain' && (
+                      <input
+                        type="text"
+                        value={hubunganPJLain}
+                        onChange={e => setHubunganPJLain(e.target.value)}
+                        placeholder="Sebutkan hubungan..."
+                        className="w-full mt-1.5 px-2.5 py-1.5 bg-white border border-blue-300 rounded-xl text-xs font-medium"
+                      />
+                    )}
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">No. HP Penanggung Jawab *</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      No. HP Penanggung Jawab {!pasienTidakDikenal && <span className="text-rose-600">*</span>}
+                    </label>
                     <input
                       type="text"
                       value={noHpPenanggungJawab}
                       onChange={e => setNoHpPenanggungJawab(e.target.value)}
-                      placeholder="0813xxxxxxxx"
+                      placeholder={pasienTidakDikenal ? 'Boleh kosong bila belum ada' : '0813xxxxxxxx'}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
-                      required
+                      required={!pasienTidakDikenal}
+                    />
+                  </div>
+                </div>
+
+                {/* Identitas Pengantar Pasien (KMK 1423 I.2.e) */}
+                <div className="pt-2.5 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Nama Pengantar Pasien {(serviceType === 'IGD' || pasienTidakDikenal) && <span className="text-rose-600">*</span>}
+                    </label>
+                    <input
+                      type="text"
+                      value={namaPengantar}
+                      onChange={e => setNamaPengantar(e.target.value)}
+                      placeholder="Nama lengkap pengantar pasien"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
+                      required={pasienTidakDikenal}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      No. HP Pengantar Pasien {(serviceType === 'IGD' || pasienTidakDikenal) && <span className="text-rose-600">*</span>}
+                    </label>
+                    <input
+                      type="text"
+                      value={noHpPengantar}
+                      onChange={e => setNoHpPengantar(e.target.value)}
+                      placeholder="No. telepon seluler pengantar"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
+                      required={pasienTidakDikenal}
                     />
                   </div>
                 </div>
@@ -2850,11 +3501,13 @@ export const PendaftaranView: React.FC = () => {
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-bold text-slate-500">No. RM Ibu Kandung *</label>
+                        <label className="block text-[10px] font-bold text-slate-500">NIK Ibu Kandung *</label>
                         <input
                           type="text"
-                          value={bblNoRMIbu}
-                          onChange={e => setBblNoRMIbu(e.target.value)}
+                          value={bblNikIbu}
+                          onChange={e => setBblNikIbu(e.target.value.replace(/\D/g, ''))}
+                          maxLength={16}
+                          placeholder="16 Digit NIK Ibu Kandung"
                           className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold"
                           required
                         />
@@ -3960,7 +4613,32 @@ export const PendaftaranView: React.FC = () => {
               if (updates.dob) setTanggalLahir(updates.dob);
               if (updates.gender) setJenisKelamin(updates.gender);
               if (updates.motherName) setNamaIbuKandung(updates.motherName);
+              if (updates.birthPlace) setTempatLahir(updates.birthPlace);
+              if (updates.religion) setAgama(normalizeAgama(updates.religion));
+              if (updates.ethnicity) {
+                const inMaster = MASTER_SUKU_INDONESIA.includes(updates.ethnicity);
+                setSukuManual(true);
+                setSuku(inMaster ? updates.ethnicity : 'Lainnya');
+                setSukuCustom(inMaster ? '' : updates.ethnicity);
+              }
+              if (updates.language) {
+                const inMasterLang = MASTER_BAHASA_PASIEN.includes(updates.language);
+                setBahasaManual(true);
+                setBahasa(inMasterLang ? updates.language : 'Lainnya');
+                setBahasaCustom(inMasterLang ? '' : updates.language);
+              }
+              if (updates.education) setPendidikan(normalizePendidikan(updates.education));
+              if (updates.occupation) {
+                const j = normalizePekerjaan(updates.occupation);
+                setPekerjaan(j.option);
+                setPekerjaanLain(j.custom);
+              }
+              if (updates.maritalStatus) setStatusPernikahan(normalizeStatusPernikahan(updates.maritalStatus));
               if (updates.phone) setNoTelp(updates.phone);
+              if (updates.homePhone !== undefined) setNoTelpRumah(updates.homePhone || '');
+              if (updates.rt !== undefined) setRtKtp(updates.rt || '');
+              if (updates.rw !== undefined) setRwKtp(updates.rw || '');
+              if (updates.postalCode !== undefined) setKodePosKtp(updates.postalCode || '');
               if (updates.bloodType) setGolonganDarah(updates.bloodType);
               if (updates.allergy) setRiwayatAlergi(updates.allergy);
               if (updates.addressStreet) setAlamatJalanKtp(updates.addressStreet);
